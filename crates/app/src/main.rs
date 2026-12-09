@@ -35,30 +35,17 @@ fn App() -> impl IntoView {
     let pool = state.pool.clone();
     provide_context(state.clone());
 
-    let header_note = if isolated {
-        format!(
-            "Headers COOP/COEP servis : pool WASM multi-thread actif ({} threads, calcul non bloquant).",
-            pool.threads
-        )
-    } else {
-        "Headers COOP/COEP absents : fallback mono-thread (calcul toujours en tâche de fond). \
-         Servez dist/ avec ./serve.py pour activer le multi-thread.".to_string()
-    };
+    let header_note = "Calcul dans un worker dédié — interface toujours réactive.".to_string();
 
     view! {
         <main style="font-family: system-ui, sans-serif; max-width: 72rem; margin: 2rem auto; padding: 0 1rem;">
             <h1>"SW Optimizer"</h1>
             <p style="color:#666; font-size:0.9rem;">
-                "Optimiseur de runes Summoners War — 100 % client-side, calcul parallélisé (étape 5). "
+                "Optimiseur de runes Summoners War — 100 % client-side, calcul dans un worker dédié. "
                 <code>"crossOriginIsolated = "</code>
                 <strong style:color=if isolated { "green" } else { "red" }>
                     {if isolated { "true" } else { "false" }}
                 </strong>
-                {if pool.active {
-                    format!(" — pool rayon : {} threads", pool.threads)
-                } else {
-                    " — mono-thread (fallback)".to_string()
-                }}
                 " — " {header_note}
             </p>
 

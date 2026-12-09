@@ -1,0 +1,17 @@
+[package]
+name = "optimizer-worker"
+version.workspace = true
+edition.workspace = true
+description = "WASM worker crate for running optimizer in a dedicated Web Worker"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+optimizer = { path = "../optimizer" }
+model = { path = "../model" }
+mechanics = { path = "../mechanics" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+wasm-bindgen = { version = "0.2", features = ["serde-serialize"] }
+js-sys = "0.3"

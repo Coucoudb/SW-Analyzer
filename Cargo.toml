@@ -5,6 +5,7 @@ members = [
     "crates/data",
     "crates/mechanics",
     "crates/optimizer",
+    "crates/optimizer-worker",
     "crates/app",
 ]
 
@@ -28,6 +29,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.optimizer]
+opt-level = 3
+
+[profile.release.package.optimizer-worker]
 opt-level = 3
 
 # NOTE: if binary size ever becomes more important than UI snappiness, switch

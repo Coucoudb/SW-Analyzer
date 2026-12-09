@@ -57,6 +57,26 @@ else
         trunk build --release
 fi
 
+# Build the optimizer worker crate
+RUSTFLAGS="-C target-feature=+bulk-memory,+mutable-globals" \
+    cargo build -p optimizer-worker --release --target wasm32-unknown-unknown
+
+# Build the optimizer worker crate
+RUSTFLAGS="-C target-feature=+bulk-memory,+mutable-globals" \
+    cargo build -p optimizer-worker --release --target wasm32-unknown-unknown
+
+# Generate JS bindings for the worker
+WORKER_DIR="dist/optimizer-worker/pkg"
+
+mkdir -p "$WORKER_DIR"
+
+# Run wasm-bindgen for the worker
+wasm-bindgen "target/wasm32-unknown-unknown/release/optimizer_worker.wasm" --out-dir "$WORKER_DIR" --target web --no-typescript
+
+# Copy the worker JavaScript file to dist
+mkdir -p "dist/optimizer-worker"
+cp "worker/optimizer-worker.js" "dist/optimizer-worker/optimizer-worker.js"
+
 # wasm-opt is SKIPPED for multi-thread (+atomics) builds: wasm-opt's optimizer
 # rewrites the wasm in ways that break the shared-memory/atomics invariants
 # rayon + crossbeam rely on inside worker threads (observed as

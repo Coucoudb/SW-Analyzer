@@ -562,8 +562,8 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
                                     });
                                     opt_run.running.set(true);
                                     opt_run.error.set(None);
-                                    opt_run.used_parallel.set(pool_run.active);
-                                    opt_run.pool_threads.set(pool_run.threads);
+                                    opt_run.used_parallel.set(false);
+                                    opt_run.pool_threads.set(1);
                                     // Step 5: launch the optimization in the background
                                     // (rayon pool if crossOriginIsolated, else mono-thread),
                                     // UI stays responsive via queueMicrotask (never blocks,
@@ -591,11 +591,11 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
                         })}
                         {move || {
                             let running = opt.running.get();
-                            let par = opt.used_parallel.get();
-                            let threads = opt.pool_threads.get();
+                            let par = false; // Always false for worker-based approach
+                            let threads = 1; // Always 1 for worker-based approach (per worker)
                             let ms = opt.elapsed_ms.get();
                             if running {
-                                let mode = if par { format!("parallèle ({threads} threads)") } else { "mono-thread".to_string() };
+                                let mode = if par { format!("parallèle ({threads} threads)") } else { "dans un worker".to_string() };
                                 view! {
                                     <div style="margin-top:0.5rem; font-size:0.85rem; color:#2b6cb0;">
                                         <span style="display:inline-block; width:1rem; height:1rem; border:2px solid #2b6cb0; border-top-color:transparent; border-radius:50%; animation:spin 1s linear infinite; vertical-align:middle;"></span>
@@ -604,7 +604,7 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
                                     </div>
                                 }.into_any()
                             } else if ms > 0.0 {
-                                let mode = if par { format!("parallèle, {threads} threads") } else { "mono-thread".to_string() };
+                                let mode = if par { format!("parallèle, {threads} threads") } else { "dans un worker".to_string() };
                                 view! {
                                     <p style="margin-top:0.5rem; font-size:0.8rem; color:#666;">
                                         "Dernier calcul : " {format!("{:.0} ms", ms)} " (" {mode} ")"
