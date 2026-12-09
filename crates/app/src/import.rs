@@ -10,11 +10,15 @@ use model::PlayerBox;
 
 /// Copie un `ArrayBuffer` JS en `Vec<u8>` pour le décodage côté Rust.
 ///
-/// On utilise `Uint8Array::to_vec()` (et PAS `copy_to(&mut vec![0; len])`)
-/// car pré-allouer le Vec de 5+ Mo peut faire grandir la mémoire WASM et
-/// invalider la vue `Uint8Array::view(slice)` utilisée en interne par
-/// `copy_to` → `RangeError: offset is out of bounds` dans les builds
-/// +atomics (mémoire partagée). `to_vec()` alloue d'abord, copie ensuite.
+/// `Uint8Array::to_vec()` passe en interne par `Uint8Array.prototype.set.call`
+/// sur une vue de la mémoire linéaire WASM. Dans un build +atomics (mémoire
+/// partagée / SharedArrayBuffer), un `memory.grow` (déclenché par le
+/// `Vec::with_capacity(5+ Mo)`) ne fait jamais passer `byteLength` à 0, donc
+/// le cache `getUint8ArrayMemory0()` du glue wasm-bindgen n'est jamais
+/// rafraîchi → `RangeError: offset is out of bounds`. Le build par défaut est
+/// désormais mono-thread (mémoire définie inline, non partagée) : le grow
+/// détache l'ancien buffer, `byteLength` passe à 0, le cache est recréé et
+/// `to_vec()` est sûr. Voir build.sh (défaut sans +atomics).
 fn array_buffer_to_vec(buf: &js_sys::ArrayBuffer) -> Vec<u8> {
     js_sys::Uint8Array::new(buf).to_vec()
 }

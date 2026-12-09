@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 # Build the WASM app with trunk, then run wasm-opt on the final binary.
 #
-# Step 5 (multi-threaded WASM via wasm-bindgen-rayon) REQUIRES, in addition to
-# `+atomics`:
+# Default build is MONO-thread (no +atomics): the UI delegates all heavy
+# computation to a dedicated Web Worker (dist/optimizer-worker/), itself
+# mono-thread. Shared memory / +atomics is only needed for wasm-bindgen-rayon
+# in the UI, which we no longer use — and it is the source of the
+# `RangeError: offset is out of bounds` on `Uint8Array.prototype.set.call`
+# (stale cached view after memory.grow on a SharedArrayBuffer, because the
+# glue's `byteLength === 0` resize check never fires on shared memory).
+#
+# The `--threads` mode (multi-threaded WASM via wasm-bindgen-rayon) REQUIRES,
+# in addition to `+atomics`:
 #   - `-C link-arg=--import-memory`  : the wasm memory must be IMPORTED (not
 #     defined inline), so wasm-bindgen's threads transform can require it to
 #     be `shared` (backed by a SharedArrayBuffer). Without it, wasm-bindgen
@@ -13,10 +21,17 @@
 #   - `-C link-arg=-zstack-size=<bytes>` : each worker needs its own stack;
 #     2 MiB (default in wasm-bindgen) is fine.
 #
-# Usage: ./build.sh [--dev] [--no-threads]
-#   (défaut)      : release WITH +atomics + import-memory → multi-thread,
+# Usage: ./build.sh [--dev] [--threads]
+#   (défaut)      : release WITHOUT +atomics → mono-thread, any static server.
+#                   L'app UI tourne en mono-thread et délègue le calcul au
+#                   worker dédié (dist/optimizer-worker/), lui aussi mono-thread :
+#                   aucun besoin de SharedArrayBuffer ni de mémoire partagée.
+#                   Évite le bug `RangeError: offset is out of bounds` sur
+#                   `Uint8Array.prototype.set.call` lors des memory.grow sur
+#                   mémoire partagée (cache getUint8ArrayMemory0 jamais rafraîchi
+#                   car byteLength ne passe jamais à 0 sur un SharedArrayBuffer).
+#   --threads     : release WITH +atomics + import-memory → multi-thread,
 #                   MUST be served with serve.py (COOP/COEP).
-#   --no-threads  : release WITHOUT +atomics → mono-thread, any static server.
 #   --dev         : trunk build (dev, no +atomics).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -35,10 +50,14 @@ if ! wasm-bindgen --version 2>/dev/null | grep -q "$WB_VERSION"; then
 fi
 echo "[build] wasm-bindgen CLI: $(wasm-bindgen --version)"
 
-THREADS=1
+# Default is now MONO-thread (THREADS=0): the UI no longer uses rayon /
+# wasm-bindgen-rayon (calculation moved to a dedicated Web Worker), so
+# +atomics / shared memory only introduces the stale-view RangeError.
+THREADS=0
 for arg in "$@"; do
     case "$arg" in
         --dev) DEV=1 ;;
+        --threads) THREADS=1 ;;
         --no-threads) THREADS=0 ;;
     esac
 done
@@ -57,11 +76,8 @@ else
         trunk build --release
 fi
 
-# Build the optimizer worker crate
-RUSTFLAGS="-C target-feature=+bulk-memory,+mutable-globals" \
-    cargo build -p optimizer-worker --release --target wasm32-unknown-unknown
-
-# Build the optimizer worker crate
+# Build the optimizer worker crate (always mono-thread: the worker runs the
+# DFS engine single-threaded; no +atomics needed, avoids shared-memory bugs).
 RUSTFLAGS="-C target-feature=+bulk-memory,+mutable-globals" \
     cargo build -p optimizer-worker --release --target wasm32-unknown-unknown
 
@@ -82,7 +98,7 @@ cp "worker/optimizer-worker.js" "dist/optimizer-worker/optimizer-worker.js"
 # rayon + crossbeam rely on inside worker threads (observed as
 # `RuntimeError: unreachable` in wbg_rayon_start_worker). Mono-thread builds
 # keep wasm-opt -O3 (no shared memory, safe to optimize).
-if [ "${THREADS:-1}" = "0" ] || [ "${DEV:-0}" = "1" ]; then
+if [ "${THREADS:-0}" = "0" ] || [ "${DEV:-0}" = "1" ]; then
     echo "[build] running wasm-opt -O3 on dist/*.wasm ..."
     for wasm in dist/*.wasm; do
         [ -e "$wasm" ] || continue
@@ -98,11 +114,12 @@ else
     echo "[build] multi-thread build: skipping wasm-opt (incompatible with +atomics shared memory)"
 fi
 
-# In a multi-thread build the wasm memory import must be SHARED (flags & 0x02).
-# rust-lld emits it non-shared because the precompiled std rlibs were built
-# without atomics; wasm-bindgen's threads transform only patches the memory
-# when it is already marked shared. Patch the flags byte directly: locate the
-# env.memory import (kind=2) in the import section and set bit 1 of its flags.
+# In a multi-thread build (--threads) the wasm memory import must be SHARED
+# (flags & 0x02). rust-lld emits it non-shared because the precompiled std
+# rlibs were built without atomics; wasm-bindgen's threads transform only
+# patches the memory when it is already marked shared. Patch the flags byte
+# directly: locate the env.memory import (kind=2) in the import section and
+# set bit 1 of its flags. Skipped in the default mono-thread build.
 if [ "$THREADS" = "1" ] && [ "${DEV:-0}" != "1" ]; then
     python3 - dist/*.wasm dist/*.js <<'PY'
 import glob, re, sys
@@ -242,11 +259,11 @@ for f in _glob.glob("dist/snippets/*/src/workerHelpers.js"):
 PY
 fi
 
-# Sanity check: with --import-memory the wasm module has NO memory section
-# (id 5); the memory is an IMPORT (section id 2, kind 2) and must be shared
-# (flags & 0x02) in a multi-thread build, otherwise wasm-bindgen-rayon cannot
-# clone it to workers. wasm-bindgen then creates a shared WebAssembly.Memory
-# in the generated JS glue.
+# Sanity check for --threads builds only: with --import-memory the wasm module
+# has NO memory section (id 5); the memory is an IMPORT (section id 2, kind 2)
+# and must be shared (flags & 0x02), otherwise wasm-bindgen-rayon cannot clone
+# it to workers. In the default mono-thread build the memory is DEFINED inline
+# (section id 5, non-shared) and this check is skipped.
 if [ "$THREADS" = "1" ] && [ "${DEV:-0}" != "1" ]; then
     python3 - "$PWD/dist" <<'PY'
 import glob, sys
@@ -294,5 +311,5 @@ sys.exit(f"[build] ERROR: no memory import found in {f} — --import-memory was 
 PY
     echo "[build] multi-thread build done — serve with: python3 serve.py (COOP/COEP REQUIRED)"
 else
-    echo "[build] mono-thread build done — can be served by any static server"
+    echo "[build] mono-thread build done (no +atomics, no shared memory) — can be served by any static server"
 fi
