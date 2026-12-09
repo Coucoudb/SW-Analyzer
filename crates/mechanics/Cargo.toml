@@ -1,0 +1,9 @@
+[package]
+name = "mechanics"
+version.workspace = true
+edition.workspace = true
+description = "Game mechanics (source: swcalc.cz): final stats, damage, sets, artefacts, speed ticks"
+
+[dependencies]
+model = { path = "../model" }
+data = { path = "../data" }

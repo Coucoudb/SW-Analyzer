@@ -1,0 +1,9 @@
+[package]
+name = "model"
+version.workspace = true
+edition.workspace = true
+description = "Data model: monsters, runes, artefacts, player box (SWEX JSON format)"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }

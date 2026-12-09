@@ -1,0 +1,9 @@
+[package]
+name = "data"
+version.workspace = true
+edition.workspace = true
+description = "Embedded SWFarm bestiary (base stats, skills, multipliers, leader skills)"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }

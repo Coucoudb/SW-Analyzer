@@ -1,0 +1,64 @@
+[package]
+name = "app"
+version.workspace = true
+edition.workspace = true
+description = "Leptos WASM UI: import SWEX, box, inventory, optimizer screen, comparison, export"
+
+# Binary-only crate: trunk builds src/main.rs, no lib ambiguity.
+# (cdylib is not needed — trunk compiles the bin target to WASM directly.)
+
+[dependencies]
+model = { path = "../model" }
+data = { path = "../data" }
+mechanics = { path = "../mechanics" }
+# `threads` enables rayon inside the optimizer (step 5: parallel search).
+# On wasm32 it requires +atomics + SharedArrayBuffer (COOP/COEP headers);
+# on native (tests/bench) it just uses rayon on the CPU pool.
+optimizer = { path = "../optimizer", features = ["threads"] }
+
+# default-features = false + explicit features: we only need CSR. This avoids
+# leptos's unconditional server_fn "browser" feature, which pulls wasm-streams
+# (precompiled without atomics → breaks the --shared-memory multi-thread link).
+# NOTE: DO NOT enable "delegation" or any feature that pulls `tachys` with
+# wasm-bindgen/Closure, as those closures aren't shared-memory-safe between
+# main thread and wasm-bindgen-rayon workers (causes "table index out of bounds").
+leptos = { version = "0.7", default-features = false, features = ["csr"] }
+# Force server_fn without the "browser" feature (leptos enables it via its own
+# dependency; this workspace-level pin with default-features=false drops it).
+server_fn = { version = "0.7.8", default-features = false, features = ["json", "url", "form-redirects"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+    "console",
+    "Window",
+    "Document",
+    "Element",
+    "HtmlElement",
+    "HtmlInputElement",
+    "File",
+    "FileList",
+    "FileReader",
+    "Blob",
+    "DragEvent",
+    "DataTransfer",
+    "DataTransferItemList",
+    "Navigator",
+    "Performance",
+    "Worker",
+    "MessageEvent",
+] }
+console_error_panic_hook = "0.1"
+serde = { workspace = true }
+serde_json = { workspace = true }
+# Any Spawner is needed for ATOMIC builds
+
+# wasm-bindgen-rayon only on wasm32 when +atomics is active (the multi-thread
+# release built by `./build.sh`). In every other configuration (native check,
+# trunk serve, --no-threads) the crate is not compiled at all, so its
+# compile_error! ("Did you forget to enable atomics...") never fires.
+[target.'cfg(all(target_arch = "wasm32", target_feature = "atomics"))'.dependencies]
+wasm-bindgen-rayon = "1.3"
+
+[dev-dependencies]
+wasm-bindgen-test = "0.3"

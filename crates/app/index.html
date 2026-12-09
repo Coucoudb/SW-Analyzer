@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Optimiseur de runes Summoners War, 100 % client-side, 100 % Rust/WASM." />
+    <title>SW Optimizer</title>
+    <!--
+      COOP/COEP are set as HTTP response headers by the server (see serve.py /
+      CI). They cannot be set from HTML meta tags. With them present,
+      `crossOriginIsolated === true` and SharedArrayBuffer is available.
+    -->
+  </head>
+  <body>
+    <!-- Trunk entry point: builds crates/app/src/main.rs to WASM and injects it here. -->
+    <link data-trunk rel="rust" data-bin="app" data-integrity="none" />
+  </body>
+</html>

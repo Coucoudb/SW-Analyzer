@@ -1,0 +1,96 @@
+//! Fonctions de formatage partagées entre tous les écrans (UI en français,
+//! conformément aux conventions du projet).
+
+use model::{Element, Monster, RuneSet, StatType};
+
+pub fn element_label(e: Element) -> &'static str {
+    match e {
+        Element::Water => "Eau",
+        Element::Fire => "Feu",
+        Element::Wind => "Vent",
+        Element::Light => "Lumière",
+        Element::Dark => "Ténèbres",
+        Element::Other(_) => "?",
+    }
+}
+
+pub fn element_color(e: Element) -> &'static str {
+    match e {
+        Element::Water => "#2b7de9",
+        Element::Fire => "#e04b2b",
+        Element::Wind => "#3fae6a",
+        Element::Light => "#c9a227",
+        Element::Dark => "#7b4bd0",
+        Element::Other(_) => "#888",
+    }
+}
+
+pub fn set_label(s: RuneSet) -> &'static str {
+    match s {
+        RuneSet::Energy => "Énergie",
+        RuneSet::Guard => "Gardien",
+        RuneSet::Swift => "Rapide",
+        RuneSet::Blade => "Lame",
+        RuneSet::Rage => "Rage",
+        RuneSet::Focus => "Focus",
+        RuneSet::Endure => "Endurance",
+        RuneSet::Fatal => "Fatal",
+        RuneSet::Despair => "Désespoir",
+        RuneSet::Vampire => "Vampire",
+        RuneSet::Violent => "Violent",
+        RuneSet::Nemesis => "Némésis",
+        RuneSet::Will => "Volonté",
+        RuneSet::Shield => "Bouclier",
+        RuneSet::Revenge => "Revanche",
+        RuneSet::Destroy => "Destruction",
+        RuneSet::Fight => "Combat",
+        RuneSet::Determination => "Détermination",
+        RuneSet::Enhance => "Amélioration",
+        RuneSet::Accuracy => "Précision",
+        RuneSet::Tolerance => "Tolérance",
+        RuneSet::Intangible => "Intangible",
+        RuneSet::Fight2 => "Combat II",
+        RuneSet::Other(_) => "Autre",
+    }
+}
+
+pub fn stat_label(t: u8) -> &'static str {
+    match StatType::from(t) {
+        StatType::HpFlat => "PV",
+        StatType::HpPct => "PV%",
+        StatType::AtkFlat => "ATQ",
+        StatType::AtkPct => "ATQ%",
+        StatType::DefFlat => "DEF",
+        StatType::DefPct => "DEF%",
+        StatType::Spd => "VIT",
+        StatType::CritRate => "TC",
+        StatType::CritDmg => "DC",
+        StatType::Resist => "RES",
+        StatType::Accuracy => "ACC",
+        StatType::Other(_) => "?",
+    }
+}
+
+/// Format an effect as `+12 VIT` / `+8% ATQ`.
+pub fn effect_label(typ: u8, value: i32) -> String {
+    let pct = matches!(
+        StatType::from(typ),
+        StatType::HpPct | StatType::AtkPct | StatType::DefPct | StatType::CritRate | StatType::CritDmg | StatType::Resist | StatType::Accuracy
+    );
+    format!("+{} {}{}", value, stat_label(typ), if pct { "%" } else { "" })
+}
+
+/// Monster display name: bestiary name if known, else `Monstre #master_id`.
+pub fn monster_name(m: &Monster) -> String {
+    data::bestiary_entry(m.master_id)
+        .map(|b| b.name.clone())
+        .unwrap_or_else(|| format!("Monstre #{}", m.master_id))
+}
+
+/// Natural star grade (base rarity at summoning) of a monster, from the
+/// bestiary. Falls back to the current star grade if the family is unknown.
+pub fn native_stars(m: &Monster) -> u8 {
+    data::bestiary_entry(m.master_id)
+        .map(|e| e.base_stars)
+        .unwrap_or(m.stars)
+}

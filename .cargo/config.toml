@@ -1,0 +1,20 @@
+# WASM target flags.
+#
+# `+bulk-memory,+mutable-globals` are harmless and speed things up.
+#
+# `+atomics` is what makes `js-sys` compile its *multithread* future executor
+# (Atomics.waitAsync on SharedArrayBuffer) — and what `wasm-bindgen-rayon`
+# (step 5) needs. BUT that executor throws
+#   "TypeError: [object Int32Array] is not a shared typed array"
+# at runtime when the page is NOT served with COOP/COEP (crossOriginIsolated
+# === false, e.g. `trunk serve` or any plain static host). There is no way to
+# pick the executor at runtime in one binary, so:
+#
+#   - default build (dev + `trunk build`): NO +atomics → js-sys uses its
+#     single-thread executor, app works on ANY static server, `spawn_local`
+#     and the mono-thread optimizer path are fine;
+#   - multi-thread release build: `./build.sh` sets
+#     RUSTFLAGS="-C target-feature=+atomics,+bulk-memory,+mutable-globals"
+#     explicitly and the result MUST be served with serve.py (COOP/COEP).
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+bulk-memory,+mutable-globals"]

@@ -1,0 +1,44 @@
+# Minimal CI for step 1: native tests, WASM build, wasm-opt.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-native:
+    name: cargo test (native)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run engine tests (model, mechanics, optimizer — no web-sys)
+        working-directory: sw-optimizer
+        run: cargo test --workspace --exclude app
+
+  build-wasm:
+    name: trunk build + wasm-opt (wasm32)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: jetli/trunk-action@v0.5.0
+        with:
+          version: latest
+      - uses: actions-rs/cargo@v1
+        with:
+          command: install
+          args: wasm-opt --locked
+      - name: Release build
+        working-directory: sw-optimizer
+        run: trunk build --release
+      - name: Engine must compile without the WASM target (no web-sys leak)
+        working-directory: sw-optimizer
+        run: cargo check -p model -p data -p mechanics -p optimizer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: sw-optimizer/dist

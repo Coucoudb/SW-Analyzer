@@ -1,0 +1,6 @@
+# Pin the toolchain so trunk's `cargo` subprocess and CI use the same one.
+# This environment ships a nix-provided cargo (no rustup shim), so we pin the
+# channel by name only; if rustup is present it will honour it, otherwise the
+# active cargo is used as-is.
+[toolchain]
+channel = "stable"

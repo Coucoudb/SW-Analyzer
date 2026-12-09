@@ -1,0 +1,21 @@
+# Trunk build configuration.
+# The app entry point is crates/app/index.html; Trunk compiles
+# crates/app/src/main.rs to wasm32-unknown-unknown and injects it.
+
+[build]
+target = "crates/app/index.html"
+dist = "dist"
+release = false
+
+# Public URL prefix when served from a sub-path.
+# public_url = "./"
+
+[serve]
+# Dev server used by `trunk serve`. NOTE: `trunk serve` does NOT send the
+# COOP/COEP headers, so for real header checks use `./serve.py` (which does)
+# and open http://localhost:8080.
+port = 8080
+open = false
+
+# wasm-opt runs automatically via the `data-wasm-opt` attribute on the
+# <link rel="rust"> tag in crates/app/index.html (wasm-opt -O3).

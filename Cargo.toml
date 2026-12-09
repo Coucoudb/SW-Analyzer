@@ -1,0 +1,36 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/model",
+    "crates/data",
+    "crates/mechanics",
+    "crates/optimizer",
+    "crates/app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rayon = "1"
+
+# Release profile: maximum speed for the engine crates (they are also compiled
+# to WASM, so every instruction counts in the browser too).
+[profile.release.package.model]
+opt-level = 3
+
+[profile.release.package.mechanics]
+opt-level = 3
+
+[profile.release.package.optimizer]
+opt-level = 3
+
+# NOTE: if binary size ever becomes more important than UI snappiness, switch
+# the UI crate to size-optimised builds instead:
+# [profile.release.package.app]
+# opt-level = "z"

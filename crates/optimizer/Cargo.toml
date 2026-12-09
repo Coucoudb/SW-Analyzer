@@ -1,0 +1,21 @@
+[package]
+name = "optimizer"
+version.workspace = true
+edition.workspace = true
+description = "Optimization engine: filtering, enumeration, branch-and-bound, top-N (mono-thread; rayon planned for step 5)"
+
+[dependencies]
+model = { path = "../model" }
+mechanics = { path = "../mechanics" }
+# rayon powers the parallel search (step 5). On wasm32-unknown-unknown it
+# requires the +atomics target feature and SharedArrayBuffer (COOP/COEP), so
+# it is gated behind the `threads` feature: the app enables it only for the
+# multi-threaded build, and native tests/benches use it directly.
+rayon = { workspace = true, optional = true }
+
+[features]
+threads = ["dep:rayon"]
+
+[dev-dependencies]
+mechanics = { path = "../mechanics" }
+rayon = { workspace = true }
