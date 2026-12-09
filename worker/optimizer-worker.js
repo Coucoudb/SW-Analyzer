@@ -4,44 +4,55 @@
 import init, { optimize_json } from './pkg/optimizer_worker.js';
 
 let ready = false;
-let startupError = null;
+let initializedPromise = null;
 
-const initialized = init()
+function postReady() {
+  self.postMessage({
+    type: "ready",
+    version: 1,
+  });
+}
+
+function postError(requestId, error) {
+  self.postMessage({
+    type: "error",
+    version: 1,
+    request_id: requestId ?? null,
+    error: String(error),
+  });
+}
+
+initializedPromise = init()
   .then(() => {
     ready = true;
-    self.postMessage({ type: "ready" });
+    postReady();
   })
   .catch((error) => {
-    startupError = String(error);
-    self.postMessage({ type: "startup_error", error: startupError });
+    postError(null, `Initialisation WASM impossible : ${error}`);
   });
 
 self.onmessage = async (event) => {
   const request = event.data;
 
   if (request?.type !== "optimize") {
+    postError(request?.request_id, "Type de message non pris en charge");
     return;
   }
 
-  await initialized;
+  await initializedPromise;
 
   if (!ready) {
-    self.postMessage({
-      type: "error",
-      request_id: request.request_id,
-      error: startupError ?? "Le moteur WASM n'a pas demarre."
-    });
+    postError(request.request_id, "Le moteur WASM n'a pas démarré.");
     return;
   }
 
   try {
-    const responseJson = optimize_json(JSON.stringify(request));
-    self.postMessage(JSON.parse(responseJson));
+    const responseJson = optimize_json(JSON.stringify(request.params));
+    const response = JSON.parse(responseJson);
+    response.type = "result";
+    response.request_id = request.request_id;
+    self.postMessage(response);
   } catch (error) {
-    self.postMessage({
-      type: "error",
-      request_id: request.request_id,
-      error: String(error)
-    });
+    postError(request.request_id, error);
   }
 };

@@ -429,7 +429,6 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
             // Clone handles for the run button closure.
             let opt_run = opt.clone();
             let bx_run = bx;
-            let pool_run = state.pool.clone();
             let _unit_id = member.unit_id;
             let m_run = m.clone();
             let min_hp_r = min_hp; let min_atk_r = min_atk; let min_def_r = min_def;
@@ -562,21 +561,15 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
                                     });
                                     opt_run.running.set(true);
                                     opt_run.error.set(None);
-                                    opt_run.used_parallel.set(false);
-                                    opt_run.pool_threads.set(1);
                                     // Step 5: launch the optimization in the background
-                                    // (rayon pool if crossOriginIsolated, else mono-thread),
-                                    // UI stays responsive via queueMicrotask (never blocks,
-                                    // and never touches Atomics.waitAsync).
+                                    // using a dedicated Web Worker, UI stays responsive
                                     let opt_cb = opt_run.clone();
                                     run_optimization(
-                                        pool_run.clone(),
                                         params,
                                         Arc::new(move |res| {
                                             opt_cb.results.set(res.builds);
                                             opt_cb.selected.set(None);
                                             opt_cb.explored.set(res.explored_hint);
-                                            opt_cb.used_parallel.set(res.used_parallel);
                                             opt_cb.elapsed_ms.set(res.elapsed_ms);
                                             opt_cb.running.set(false);
                                         }),
@@ -591,23 +584,19 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
                         })}
                         {move || {
                             let running = opt.running.get();
-                            let par = false; // Always false for worker-based approach
-                            let threads = 1; // Always 1 for worker-based approach (per worker)
                             let ms = opt.elapsed_ms.get();
                             if running {
-                                let mode = if par { format!("parallèle ({threads} threads)") } else { "dans un worker".to_string() };
                                 view! {
                                     <div style="margin-top:0.5rem; font-size:0.85rem; color:#2b6cb0;">
                                         <span style="display:inline-block; width:1rem; height:1rem; border:2px solid #2b6cb0; border-top-color:transparent; border-radius:50%; animation:spin 1s linear infinite; vertical-align:middle;"></span>
-                                        " Calcul " {mode} " en arrière-plan — l'interface reste réactive…"
+                                        " Calcul dans un worker en arrière-plan — l'interface reste réactive…"
                                         <style>"@keyframes spin { to { transform: rotate(360deg); } }"</style>
                                     </div>
                                 }.into_any()
                             } else if ms > 0.0 {
-                                let mode = if par { format!("parallèle, {threads} threads") } else { "dans un worker".to_string() };
                                 view! {
                                     <p style="margin-top:0.5rem; font-size:0.8rem; color:#666;">
-                                        "Dernier calcul : " {format!("{:.0} ms", ms)} " (" {mode} ")"
+                                        "Dernier calcul : " {format!("{:.0} ms", ms)} " (dans un worker)"
                                     </p>
                                 }.into_any()
                             } else {

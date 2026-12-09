@@ -29,10 +29,7 @@ fn cross_origin_isolated() -> bool {
 #[component]
 fn App() -> impl IntoView {
     let isolated = cross_origin_isolated();
-    // AppState::new also initialises the rayon worker pool (step 5) when
-    // `isolated` is true.
     let state = AppState::new(isolated);
-    let pool = state.pool.clone();
     provide_context(state.clone());
 
     let header_note = "Calcul dans un worker dédié — interface toujours réactive.".to_string();
@@ -55,14 +52,7 @@ fn App() -> impl IntoView {
 }
 
 fn main() {
-    // When `wasm-bindgen-rayon` spawns its worker pool, each worker loads this
-    // same `app_bg.wasm` module and wasm-bindgen runs the start function (i.e.
-    // this `main`) inside the worker as well. A worker has no `window`, so
-    // `tachys::dom::window()` (`web_sys::window().unwrap()`) panics with
-    // "called `Option::unwrap()` on a `None` value" at dom.rs:7 — exactly the
-    // crash seen when the +atomics pool initialises. Guard: only mount the UI
-    // when we actually run in a page (window present); workers just return and
-    // serve rayon tasks.
+    // Only mount the UI when we actually run in a page (window present)
     if web_sys::window().is_none() {
         return;
     }

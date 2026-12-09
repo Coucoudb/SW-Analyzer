@@ -8,6 +8,144 @@
 //! This crate is pure Rust: no `web-sys`, it compiles natively for tests.
 
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
+
+// ---------------------------------------------------------------------------
+// Robust text decoding / JSON sanitizing
+//
+// Browser file reading (`FileReader.read_as_text`) and SWEX exports do not
+// always agree on encoding, and some exports contain raw control characters
+// inside JSON strings (e.g. a `wizard_name` with `ℬℒ~` prefixes is fine, but
+// a stray 0x00-0x1F byte makes serde_json fail with "EOF while parsing a
+// string"). The helpers below normalize the raw bytes into a parseable
+// UTF-8 JSON document without altering string values.
+// ---------------------------------------------------------------------------
+
+/// Decode raw file bytes into text, handling UTF-8 / UTF-16 / UTF-32 BOMs and
+/// BOM-less UTF-16 heuristics. Returns UTF-8 text (BOM stripped).
+pub fn decode_swx_bytes(bytes: &[u8]) -> Result<Cow<'_, str>, String> {
+    // UTF-8 BOM
+    if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        return std::str::from_utf8(rest)
+            .map(Cow::Borrowed)
+            .map_err(|e| format!("UTF-8 invalide après le BOM : {e}"));
+    }
+    // UTF-32LE BOM (FF FE 00 00) must be tested before UTF-16LE (FF FE).
+    if bytes.starts_with(&[0xFF, 0xFE, 0x00, 0x00]) {
+        return decode_utf32(&bytes[4..], true);
+    }
+    // UTF-32BE BOM
+    if bytes.starts_with(&[0x00, 0x00, 0xFE, 0xFF]) {
+        return decode_utf32(&bytes[4..], false);
+    }
+    // UTF-16LE BOM
+    if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        return decode_utf16(rest, true);
+    }
+    // UTF-16BE BOM
+    if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        return decode_utf16(rest, false);
+    }
+    // BOM-less UTF-16 heuristic: JSON starts with '{' (0x7B) or '[' (0x5B),
+    // so in UTF-16 one of the first two bytes is 0x00.
+    if bytes.len() >= 4 && (bytes[0] == 0x00 || bytes[1] == 0x00) {
+        // Count NULs on even vs odd positions over a sample window.
+        let window = &bytes[..bytes.len().min(4096)];
+        let even_nuls = window.iter().step_by(2).filter(|&&b| b == 0).count();
+        let odd_nuls = window.iter().skip(1).step_by(2).filter(|&&b| b == 0).count();
+        let pairs = window.len() / 2;
+        if even_nuls * 3 > pairs && odd_nuls * 10 < pairs {
+            return decode_utf16(bytes, false); // big-endian: 00 7B
+        }
+        if odd_nuls * 3 > pairs && even_nuls * 10 < pairs {
+            return decode_utf16(bytes, true); // little-endian: 7B 00
+        }
+    }
+    // Default: UTF-8 (what SWEX normally produces).
+    std::str::from_utf8(bytes)
+        .map(Cow::Borrowed)
+        .map_err(|e| format!("Le fichier n'est pas de l'UTF-8 valide : {e}"))
+}
+
+fn decode_utf16(units: &[u8], little_endian: bool) -> Result<Cow<'static, str>, String> {
+    if units.len() % 2 != 0 {
+        return Err("UTF-16 tronqué (nombre impair d'octets)".into());
+    }
+    let mut v: Vec<u16> = Vec::with_capacity(units.len() / 2);
+    for pair in units.chunks(2) {
+        let u = if little_endian {
+            u16::from_le_bytes([pair[0], pair[1]])
+        } else {
+            u16::from_be_bytes([pair[0], pair[1]])
+        };
+        v.push(u);
+    }
+    String::from_utf16(&v)
+        .map(Cow::Owned)
+        .map_err(|e| format!("UTF-16 invalide : {e}"))
+}
+
+fn decode_utf32(units: &[u8], little_endian: bool) -> Result<Cow<'static, str>, String> {
+    if units.len() % 4 != 0 {
+        return Err("UTF-32 tronqué (taille non multiple de 4)".into());
+    }
+    let mut out = String::with_capacity(units.len() / 4);
+    for quad in units.chunks(4) {
+        let n = if little_endian {
+            u32::from_le_bytes([quad[0], quad[1], quad[2], quad[3]])
+        } else {
+            u32::from_be_bytes([quad[0], quad[1], quad[2], quad[3]])
+        };
+        let ch = char::from_u32(n).ok_or_else(|| format!("point de code UTF-32 invalide : U+{n:08X}"))?;
+        out.push(ch);
+    }
+    Ok(Cow::Owned(out))
+}
+
+/// Replace raw control characters (< U+0020) that are illegal in JSON:
+/// inside a string they become their `\u00XX` escape (value preserved),
+/// outside a string they become a plain space (structural position).
+/// `\t`, `\n`, `\r` are legal JSON whitespace and are left untouched.
+pub fn sanitize_json_control_chars(input: &str) -> Cow<'_, str> {
+    let needs_fix = input
+        .bytes()
+        .any(|b| b < 0x20 && b != b'\t' && b != b'\n' && b != b'\r');
+    if !needs_fix {
+        return Cow::Borrowed(input);
+    }
+    let mut out = String::with_capacity(input.len());
+    let mut in_string = false;
+    let mut escaped = false;
+    for ch in input.chars() {
+        let code = ch as u32;
+        if in_string {
+            if escaped {
+                out.push(ch);
+                escaped = false;
+            } else if ch == '\\' {
+                out.push(ch);
+                escaped = true;
+            } else if ch == '"' {
+                out.push(ch);
+                in_string = false;
+            } else if code < 0x20 {
+                // Illegal raw control char inside a string: escape it so the
+                // parser accepts it and the value is preserved verbatim.
+                out.push_str(&format!("\\u{code:04x}"));
+            } else {
+                out.push(ch);
+            }
+        } else if ch == '"' {
+            in_string = true;
+            out.push(ch);
+        } else if code < 0x20 && ch != '\t' && ch != '\n' && ch != '\r' {
+            out.push(' ');
+        } else {
+            out.push(ch);
+        }
+    }
+    Cow::Owned(out)
+}
 
 // ---------------------------------------------------------------------------
 // Enumerations (SWEX numeric ids kept as-is; see `data` crate / SWEX docs)
@@ -734,10 +872,22 @@ pub struct PlayerBox {
 }
 
 impl PlayerBox {
-    /// Parse a SWEX JSON export and build the domain box.
+    /// Parse a SWEX JSON export (already decoded to `&str`) and build the box.
+    /// Raw control characters inside strings are escaped before parsing.
     pub fn from_swx_json(json: &str) -> Result<Self, serde_json::Error> {
-        let export: SwxExport = serde_json::from_str(json)?;
+        let sanitized = sanitize_json_control_chars(json);
+        let export: SwxExport = serde_json::from_str(&sanitized)?;
         Ok(Self::from_swx(&export))
+    }
+
+    /// Parse raw export bytes (as read from disk / browser File API).
+    /// Handles UTF-8/16/32 encodings and sanitizes illegal control chars.
+    pub fn from_swx_bytes(bytes: &[u8]) -> Result<Self, String> {
+        let text = decode_swx_bytes(bytes)?;
+        Self::from_swx_json(&text).map_err(|e| {
+            let (line, col) = (e.line(), e.column());
+            format!("JSON invalide (ligne {line}, colonne {col}) : {e}")
+        })
     }
 
     pub fn from_swx(export: &SwxExport) -> Self {
@@ -885,6 +1035,60 @@ mod tests {
         let bx = PlayerBox::from_swx_json(r#"{"ret_code": 0, "runes": []}"#).expect("parse");
         assert!(bx.monsters.is_empty());
         assert!(bx.runes.is_empty());
+    }
+
+    #[test]
+    fn parses_wizard_name_with_unicode_special_chars() {
+        // Real-world case: "ℬℒ~Coucoudb" (U+212C, U+2112, '~') in wizard_name.
+        let json = r#"{
+          "wizard_id": 3545835,
+          "wizard_info": { "wizard_name": "ℬℒ~Coucoudb", "wizard_id": 3545835 },
+          "runes": []
+        }"#;
+        let bx = PlayerBox::from_swx_json(json).expect("parse");
+        assert_eq!(bx.wizard.wizard_name, "ℬℒ~Coucoudb");
+    }
+
+    #[test]
+    fn sanitizes_raw_control_chars_inside_strings() {
+        // A raw NUL / 0x01 inside a string would make serde_json fail with
+        // "EOF while parsing a string"; it must be escaped, not dropped.
+        let broken = "{\"wizard_info\": {\"wizard_name\": \"A\u{0}B\u{1}C\"}}";
+        let fixed = sanitize_json_control_chars(broken);
+        assert_eq!(fixed, "{\"wizard_info\": {\"wizard_name\": \"A\\u0000B\\u0001C\"}}");
+        let bx = PlayerBox::from_swx_json(broken).expect("control chars escaped -> parse ok");
+        assert_eq!(bx.wizard.wizard_name, "A\u{0}B\u{1}C");
+    }
+
+    #[test]
+    fn decode_handles_utf8_bom_and_utf16() {
+        let raw = "{\"a\":1}";
+        // UTF-8 BOM
+        let mut with_bom = vec![0xEF, 0xBB, 0xBF];
+        with_bom.extend_from_slice(raw.as_bytes());
+        assert_eq!(decode_swx_bytes(&with_bom).unwrap(), raw);
+        // UTF-16LE with BOM
+        let units: Vec<u16> = raw.encode_utf16().collect();
+        let mut u16le = vec![0xFF, 0xFE];
+        for u in units {
+            u16le.extend_from_slice(&u.to_le_bytes());
+        }
+        assert_eq!(decode_swx_bytes(&u16le).unwrap(), raw);
+        // UTF-16BE without BOM (starts with 00 7B)
+        let mut u16be = Vec::new();
+        for u in raw.encode_utf16() {
+            u16be.extend_from_slice(&u.to_be_bytes());
+        }
+        assert_eq!(decode_swx_bytes(&u16be).unwrap(), raw);
+    }
+
+    #[test]
+    fn from_swx_bytes_roundtrip_real_export() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../Coucoudb_sw (2).json");
+        let bytes = std::fs::read(path).expect("real SWEX file present");
+        let bx = PlayerBox::from_swx_bytes(&bytes).expect("bytes -> box");
+        assert_eq!(bx.monsters.len(), 489);
+        assert_eq!(bx.wizard.wizard_name, "ℬℒ~Coucoudb");
     }
 
     #[test]
