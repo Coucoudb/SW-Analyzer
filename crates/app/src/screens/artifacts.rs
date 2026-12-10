@@ -1,21 +1,55 @@
-//! Écran Artefacts : inventaire des artefacts (arme / armure), filtrable par
-//! type, avec propriétaire de chaque artefact.
+//! Écran Artefacts : inventaire des artefacts, filtrable par catégorie
+//! (artefact d'attribut élémentaire ou artefact de type), puis par attribut
+//! (lumière, ténèbres, feu, eau, vent) ou type (attaque, défense, PV, support),
+//! et enfin par stat principale (ATQ / DÉF / PV).
+//!
+//! - **Artefact d'attribut** : élément élémentaire + stat principale (ATQ/DÉF/PV).
+//! - **Artefact de type** : type (attaque/défense/PV/support) + stat principale.
 
 use leptos::prelude::*;
-use model::{Artifact, Element};
+use model::{Artifact, ArtifactStyle, Element};
 
 use super::helpers::{element_label, monster_name};
 use crate::state::AppState;
 
-pub fn artifact_kind_label(kind: u8) -> &'static str {
-    match kind {
-        1 => "Arme",
-        2 => "Armure",
+/// Catégorie d'artefact : attribut (élémentaire) ou type (fonctionnel).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ArtCategory {
+    Attribute,
+    Type,
+}
+
+/// Artefact type/style (`unit_style` dans SWEX) : attaque, défense, PV, support.
+pub fn artifact_style_label(style: u8) -> Option<&'static str> {
+    match ArtifactStyle::from(style) {
+        ArtifactStyle::Attack => Some("Attaque"),
+        ArtifactStyle::Defense => Some("Défense"),
+        ArtifactStyle::Hp => Some("PV"),
+        ArtifactStyle::Support => Some("Support"),
+        ArtifactStyle::Other(_) => None,
+    }
+}
+
+/// Stat principale de l'artefact depuis `main[0]` : 100=PV, 101=ATQ, 102=DÉF.
+pub fn artifact_main_stat_id(main: &[i32]) -> u8 {
+    match main.first().copied().unwrap_or(0) {
+        100 => 1, // PV
+        101 => 2, // ATQ
+        102 => 3, // DÉF
+        _ => 0,
+    }
+}
+
+pub fn artifact_main_stat_label(main: &[i32]) -> &'static str {
+    match artifact_main_stat_id(main) {
+        1 => "PV",
+        2 => "ATQ",
+        3 => "DÉF",
         _ => "?",
     }
 }
 
-/// Artefact main effect ids 100/101/102 = PV/ATQ/DÉF flat; others shown raw.
+/// Libellé complet de l'effet principal (ex. « PV +1500 »).
 pub fn artifact_main_label(main: &[i32]) -> String {
     match main.first().copied().unwrap_or(0) {
         100 => format!("PV +{}", main.get(1).copied().unwrap_or(0)),
@@ -28,25 +62,80 @@ pub fn artifact_main_label(main: &[i32]) -> String {
 #[component]
 pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
     let bx = state.box_;
-    let filter_kind = RwSignal::new(0u8);
+    // 0 = tous, 1 = attribut, 2 = type
+    let filter_category = RwSignal::new(0u8);
+    let filter_element = RwSignal::new(0u8);
+    let filter_style = RwSignal::new(0u8);
+    // 0 = tous, 1 = PV, 2 = ATQ, 3 = DÉF
+    let filter_main = RwSignal::new(0u8);
 
     view! {
         <section>
             <h2>"Inventaire — artefacts"</h2>
-            <div style="margin-bottom:1rem;">
-                <label>"Type "
-                    <select on:change=move |ev| { filter_kind.set(event_target_value(&ev).parse().unwrap_or(0)); }>
+            <div style="margin-bottom:1rem; display:flex; gap:1rem; flex-wrap:wrap; align-items:end;">
+                <label>"Catégorie "
+                    <select on:change=move |ev| {
+                        filter_category.set(event_target_value(&ev).parse().unwrap_or(0));
+                        filter_element.set(0);
+                        filter_style.set(0);
+                    }>
+                        <option value="0" selected>"Tous"</option>
+                        <option value="1">"Attribut (élémentaire)"</option>
+                        <option value="2">"Type (fonctionnel)"</option>
+                    </select>
+                </label>
+
+                // Filtre attribut : visible uniquement si catégorie = attribut
+                <label style=move || if filter_category.get() == 1 { "display:inline" } else { "display:none" }>"Attribut "
+                    <select on:change=move |ev| { filter_element.set(event_target_value(&ev).parse().unwrap_or(0)); }>
                         <option value="0">"Tous"</option>
-                        <option value="1">"Arme"</option>
-                        <option value="2">"Armure"</option>
+                        <option value="1">"Eau"</option>
+                        <option value="2">"Feu"</option>
+                        <option value="3">"Vent"</option>
+                        <option value="4">"Lumière"</option>
+                        <option value="5">"Ténèbres"</option>
+                    </select>
+                </label>
+
+                // Filtre type : visible uniquement si catégorie = type
+                <label style=move || if filter_category.get() == 2 { "display:inline" } else { "display:none" }>"Type "
+                    <select on:change=move |ev| { filter_style.set(event_target_value(&ev).parse().unwrap_or(0)); }>
+                        <option value="0">"Tous"</option>
+                        <option value="1">"Attaque"</option>
+                        <option value="2">"Défense"</option>
+                        <option value="3">"PV"</option>
+                        <option value="4">"Support"</option>
+                    </select>
+                </label>
+
+                <label>"Stat principale "
+                    <select on:change=move |ev| { filter_main.set(event_target_value(&ev).parse().unwrap_or(0)); }>
+                        <option value="0">"Tous"</option>
+                        <option value="2">"ATQ"</option>
+                        <option value="3">"DÉF"</option>
+                        <option value="1">"PV"</option>
                     </select>
                 </label>
             </div>
             {move || {
                 let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
-                let fk = filter_kind.get();
+                let fc = filter_category.get();
+                let fe = filter_element.get();
+                let fs = filter_style.get();
+                let fm = filter_main.get();
                 let arts: Vec<Artifact> = b.artifacts.iter()
-                    .filter(|a| fk == 0 || a.kind == fk)
+                    .filter(|a| {
+                        // Catégorie : attribut (element != 0) ou type (style != 0)
+                        let cat_ok = match fc {
+                            1 => a.element != 0,
+                            2 => a.style != 0,
+                            _ => true,
+                        };
+                        let elem_ok = fc != 1 || fe == 0 || a.element == fe;
+                        let style_ok = fc != 2 || fs == 0 || a.style == fs;
+                        let main_ok = fm == 0 || artifact_main_stat_id(&a.main) == fm;
+                        cat_ok && elem_ok && style_ok && main_ok
+                    })
                     .cloned()
                     .collect();
                 let total = b.artifacts.len();
@@ -55,7 +144,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                     <table style="border-collapse:collapse; width:100%; font-size:0.85rem;">
                         <thead>
                             <tr style="text-align:left; border-bottom:2px solid #ccc;">
-                                <th>"ID"</th><th>"Type"</th><th>"Élém."</th><th>"Niv."</th><th>"Principale"</th><th>"Sous-effets"</th><th>"Équipé sur"</th>
+                                <th>"ID"</th><th>"Catégorie"</th><th>"Attribut"</th><th>"Type"</th><th>"Stat princ."</th><th>"Niv."</th><th>"Principale"</th><th>"Sous-effets"</th><th>"Équipé sur"</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -68,11 +157,15 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                                     format!("#{} = {}", s.first().copied().unwrap_or(0), s.get(1).copied().unwrap_or(0))
                                 }).collect();
                                 let elem = if a.element == 0 { "—".to_string() } else { element_label(Element::from(a.element)).to_string() };
+                                let style = artifact_style_label(a.style).unwrap_or("—");
+                                let categorie = if a.element != 0 { "Attribut" } else { "Type" };
                                 view! {
                                     <tr style="border-bottom:1px solid #eee;">
                                         <td><code style="font-size:0.75rem">{a.id}</code></td>
-                                        <td>{artifact_kind_label(a.kind)}</td>
+                                        <td>{categorie}</td>
                                         <td>{elem}</td>
+                                        <td>{style}</td>
+                                        <td>{artifact_main_stat_label(&a.main)}</td>
                                         <td>"+" {a.level}</td>
                                         <td>{artifact_main_label(&a.main)}</td>
                                         <td>{subs.join(", ")}</td>

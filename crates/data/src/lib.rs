@@ -34,6 +34,10 @@ struct MonsterEntry {
     name: String,
     #[allow(dead_code)]
     slug: String,
+    /// SWARFARM image file name, e.g. `unit_icon_0065_1_4.png`. The full URL is
+    /// `https://swarfarm.com/static/herders/images/monsters/<image_filename>`.
+    #[serde(default)]
+    image_filename: Option<String>,
     element: u8,
     archetype: u8,
     base_stars: u8,
@@ -85,6 +89,8 @@ struct LeaderSkillEntry {
 pub struct BestiaryMonster {
     pub master_id: u32,
     pub name: String,
+    /// SWARFARM image file name (`unit_icon_XXXX_Y_Z.png`), if known.
+    pub image_filename: Option<String>,
     pub element: u8,    // 1 water, 2 fire, 3 wind, 4 light, 5 dark
     pub archetype: u8,  // 1 attack, 2 defense, 3 hp, 4 support, 5 material
     pub base_stars: u8,
@@ -192,6 +198,7 @@ impl Bestiary {
                         BestiaryMonster {
                             master_id: id,
                             name: m.name,
+                            image_filename: m.image_filename,
                             element: m.element,
                             archetype: m.archetype,
                             base_stars,
@@ -285,6 +292,19 @@ impl Bestiary {
 /// e.g. 24914 = Leah.
 pub fn bestiary_entry(master_id: u32) -> Option<&'static BestiaryMonster> {
     Bestiary::global().monster(master_id)
+}
+
+/// Base URL of the SWARFARM static monster icons (served same-origin through
+/// the local dev proxy to stay compatible with COEP `require-corp`).
+pub const SWARFARM_ICON_BASE: &str = "/swarfarm-img/";
+
+/// Full icon URL for a monster master id, e.g.
+/// `/swarfarm-img/unit_icon_0065_1_4.png` (proxied to SWARFARM by `serve.py`).
+/// Returns `None` when the bestiary entry has no image.
+pub fn monster_image_url(master_id: u32) -> Option<String> {
+    bestiary_entry(master_id)
+        .and_then(|e| e.image_filename.as_ref())
+        .map(|fn_name| format!("{}{}", SWARFARM_ICON_BASE, fn_name))
 }
 
 /// Convenience: base stats of a monster at max level for its natural stars.

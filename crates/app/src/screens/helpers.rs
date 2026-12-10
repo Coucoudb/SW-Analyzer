@@ -94,3 +94,10 @@ pub fn native_stars(m: &Monster) -> u8 {
         .map(|e| e.base_stars)
         .unwrap_or(m.stars)
 }
+
+/// SWARFARM icon URL for a monster (proxied same-origin by `serve.py` under
+/// `/swarfarm-img/`, so it loads fine under COEP `require-corp`).
+/// Returns `None` when the bestiary entry has no image filename.
+pub fn monster_image_url(master_id: u32) -> Option<String> {
+    data::monster_image_url(master_id)
+}

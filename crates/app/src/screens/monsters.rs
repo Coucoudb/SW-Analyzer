@@ -4,7 +4,7 @@
 use leptos::prelude::*;
 use model::Monster;
 
-use super::helpers::{element_color, element_label, monster_name, native_stars};
+use super::helpers::{element_color, element_label, monster_image_url, monster_name, native_stars};
 use crate::state::AppState;
 
 #[component]
@@ -69,6 +69,8 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
                                 let name = monster_name(&m);
                                 let el = m.element;
                                 let ns = native_stars(&m);
+                                let img_url = monster_image_url(m.master_id);
+                                let img_alt = name.clone();
                                 let stars_txt = if ns == m.stars {
                                     format!("{}★", ns)
                                 } else {
@@ -77,10 +79,17 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
                                 let runes: Vec<&model::Rune> = b.runes.iter().filter(|r| r.equipped_on == Some(m.unit_id)).collect();
                                 view! {
                                     <div style="border:1px solid #ddd; border-radius:8px; padding:0.75rem;">
-                                        <div style="display:flex; justify-content:space-between;">
-                                            <strong>{name}</strong>
-                                            <span style=move || format!("color:{}; font-weight:bold", element_color(el))>{element_label(el)}</span>
-                                        </div>
+                                        <div style="display:flex; gap:0.6rem; align-items:center;">
+                                            {move || img_url.as_ref().map(|u| view! {
+                                                <img src=u.clone()
+                                                     alt=img_alt.clone()
+                                                     style="width:56px; height:56px; object-fit:contain; image-rendering:auto; flex-shrink:0;"/>
+                                            })}
+                                            <div style="display:flex; flex-direction:column;">
+                                                <div style="display:flex; justify-content:space-between; gap:0.5rem;">
+                                                    <strong>{name}</strong>
+                                                    <span style=move || format!("color:{}; font-weight:bold", element_color(el))>{element_label(el)}</span>
+                                                </div>
                                         <div style="color:#666; font-size:0.85rem;">
                                             {stars_txt} " — niv. " {m.level} " — master #" {m.master_id}
                                         </div>
@@ -91,6 +100,8 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
                                         <div style="font-size:0.8rem; color:#555; margin-top:0.25rem;">
                                             {runes.len()} " runes équipées, " {m.artifact_ids.len()} " artefacts, " {m.relic_ids.len()} " relique(s)"
                                         </div>
+                                        </div>
+                                    </div>
                                     </div>
                                 }
                             }

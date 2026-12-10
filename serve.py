@@ -8,6 +8,11 @@ multi-threaded WASM (SharedArrayBuffer):
 With these headers, `crossOriginIsolated === true` in the browser and
 `wasm-bindgen-rayon` (step 5) can spawn workers on a SharedArrayBuffer.
 
+Also proxies `/swarfarm-img/<file>` to SWARFARM static monster icons so the
+images load same-origin under COEP `require-corp` (no CORP header needed on
+the remote CDN):
+    https://swarfarm.com/static/herders/images/monsters/<file>
+
 Usage:
     python3 serve.py            # serves ./dist on http://127.0.0.1:8080
     python3 serve.py --build    # runs `trunk build --release` first
@@ -20,6 +25,10 @@ import os
 import socketserver
 import subprocess
 import sys
+import urllib.request
+
+SWARFARM_IMG_BASE = "https://swarfarm.com/static/herders/images/monsters/"
+SWARFARM_IMG_PREFIX = "/swarfarm-img/"
 
 DIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dist")
 
@@ -33,6 +42,35 @@ CORP = "same-origin"
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=DIST, **kwargs)
+
+    def do_GET(self):
+        # Proxy SWARFARM monster icons so they are served same-origin (COEP-safe).
+        if self.path.startswith(SWARFARM_IMG_PREFIX):
+            self.proxy_swarfarm_image()
+            return
+        super().do_GET()
+
+    def proxy_swarfarm_image(self):
+        fname = self.path[len(SWARFARM_IMG_PREFIX):]
+        # Prevent path traversal: only allow plain file names.
+        if not fname or "/" in fname or ".." in fname:
+            self.send_error(400, "bad image name")
+            return
+        remote = SWARFARM_IMG_BASE + fname
+        try:
+            req = urllib.request.Request(remote, headers={"User-Agent": "sw-optimizer-dev"})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                body = resp.read()
+                ctype = resp.headers.get("Content-Type", "image/png")
+        except Exception as e:
+            self.send_error(502, f"swarfarm proxy error: {e}")
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "public, max-age=86400")
+        self.end_headers()
+        self.wfile.write(body)
 
     def end_headers(self):
         self.send_header("Cross-Origin-Opener-Policy", COOP)

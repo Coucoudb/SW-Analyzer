@@ -362,6 +362,42 @@ impl From<Element> for u8 {
     }
 }
 
+/// Artefact type (`unit_style` in SWEX) : attaque, défense, PV ou support.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum ArtifactStyle {
+    Attack = 1,
+    Defense = 2,
+    Hp = 3,
+    Support = 4,
+    Other(u8),
+}
+
+impl From<u8> for ArtifactStyle {
+    fn from(v: u8) -> Self {
+        match v {
+            1 => ArtifactStyle::Attack,
+            2 => ArtifactStyle::Defense,
+            3 => ArtifactStyle::Hp,
+            4 => ArtifactStyle::Support,
+            other => ArtifactStyle::Other(other),
+        }
+    }
+}
+
+impl From<ArtifactStyle> for u8 {
+    fn from(s: ArtifactStyle) -> u8 {
+        match s {
+            ArtifactStyle::Attack => 1,
+            ArtifactStyle::Defense => 2,
+            ArtifactStyle::Hp => 3,
+            ArtifactStyle::Support => 4,
+            ArtifactStyle::Other(v) => v,
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // SWEX wire structs
 // ---------------------------------------------------------------------------
@@ -710,7 +746,10 @@ pub struct Artifact {
     pub id: u64,
     /// 1 = weapon, 2 = armor.
     pub kind: u8,
+    /// Element of the artefact (0 = none, 1-5 = water/fire/wind/light/dark).
     pub element: u8,
+    /// Artefact type/style: attack, defense, HP or support.
+    pub style: u8,
     pub level: u8,
     pub rank: u8,
     /// Main effect `[id, value, level, ..]`; id 100/101/102 = HP/ATK/DEF flat.
@@ -727,6 +766,7 @@ impl Artifact {
             id: a.rid,
             kind: a.typ,
             element: a.attribute,
+            style: a.unit_style,
             level: a.level,
             rank: a.rank,
             main: a.pri_effect.clone(),

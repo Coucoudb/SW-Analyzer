@@ -133,6 +133,7 @@ mod tests {
             id: 1,
             kind,
             element: 0,
+            style: 0,
             level: 15,
             rank: 5,
             main: vec![main_id, main_val, 15, 0, 0],
