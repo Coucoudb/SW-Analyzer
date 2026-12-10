@@ -2,10 +2,17 @@
 //! et par statut (libre / équipée).
 
 use leptos::prelude::*;
+use mechanics::compute_rune_efficiency;
 use model::Rune;
 
 use super::helpers::{effect_label, monster_name, set_label};
 use crate::state::AppState;
+
+fn efficiency_label(value: Option<f64>) -> String {
+    value
+        .map(|value| format!("{value:.1} %").replace('.', ","))
+        .unwrap_or_else(|| "—".into())
+}
 
 #[component]
 pub fn RunesScreen(state: AppState) -> impl IntoView {
@@ -65,11 +72,18 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                 let total = b.runes.len();
                 view! {
                     <p style="color:#666">{runes.len()} " / " {total} " runes"</p>
+                    <p style="color:#666; font-size:0.8rem;">
+                        "* Max héroïque/légendaire sans gemmes (non identifiées dans l’export SWEX). "
+                        "« — » indique un maximum absent des tables du PDF."
+                    </p>
                     <table style="border-collapse:collapse; width:100%; font-size:0.85rem;">
                         <thead>
                             <tr style="text-align:left; border-bottom:2px solid #ccc;">
                                 <th>"ID"</th><th>"Slot"</th><th>"Set"</th><th>"★/niv."</th>
-                                <th>"Principale"</th><th>"Sous-stats"</th><th>"Équipée sur"</th>
+                                <th>"Principale"</th><th>"Sous-stats"</th>
+                                <th>"Eff."</th><th>"Sans meules"</th>
+                                <th>"Max héroïque*"</th><th>"Max légendaire*"</th>
+                                <th>"Fixes ÷2"</th><th>"Équipée sur"</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -79,6 +93,7 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                             children=move |r| {
                                 let owner = r.equipped_on.and_then(|uid| b.monster(uid)).map(|m| monster_name(m)).unwrap_or_else(|| "—".into());
                                 let subs: Vec<String> = r.subs.iter().map(|s| effect_label(s.typ, s.value)).collect();
+                                let efficiency = compute_rune_efficiency(&r);
                                 view! {
                                     <tr style="border-bottom:1px solid #eee;">
                                         <td><code style="font-size:0.75rem">{r.id}</code></td>
@@ -87,6 +102,11 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                         <td>{r.stars} "★ +" {r.level}</td>
                                         <td>{effect_label(r.main.typ, r.main.value)}</td>
                                         <td>{subs.join(", ")}</td>
+                                        <td>{efficiency_label(efficiency.current)}</td>
+                                        <td>{efficiency_label(efficiency.without_grinds)}</td>
+                                        <td>{efficiency_label(efficiency.heroic_max)}</td>
+                                        <td>{efficiency_label(efficiency.legendary_max)}</td>
+                                        <td>{efficiency_label(efficiency.fixed_stats_half)}</td>
                                         <td>{owner}</td>
                                     </tr>
                                 }
