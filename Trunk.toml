@@ -7,6 +7,9 @@ target = "crates/app/index.html"
 dist = "dist"
 release = false
 
+# NOTE: les assets statiques (public/monsters/*.png) sont copiés dans dist/
+# par build.sh (étape explicite après `trunk build`), pas par Trunk lui-même.
+
 # Public URL prefix when served from a sub-path.
 # public_url = "./"
 

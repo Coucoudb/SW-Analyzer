@@ -5,6 +5,7 @@
 //! La navigation entre ces écrans est gérée par [`crate::screen_menu`].
 
 pub mod artifacts;
+pub mod effects;
 pub mod helpers;
 pub mod monsters;
 pub mod optimizer;

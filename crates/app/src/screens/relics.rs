@@ -6,8 +6,15 @@ use leptos::prelude::*;
 use model::Relic;
 use std::collections::{HashMap, HashSet};
 
+use super::effects::{format_relic_effect, relic_effect_label};
 use super::helpers::monster_name;
 use crate::state::AppState;
+
+/// Liste triée des IDs d'effets de relique connus (pour le tableau de
+/// signification repliable affiché en haut de l'écran).
+const RELIC_EFFECT_IDS: &[i32] = &[
+    1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 300, 301, 302, 303, 310, 311, 320, 321, 330, 331, 332,
+];
 
 #[component]
 pub fn RelicsScreen(state: AppState) -> impl IntoView {
@@ -15,6 +22,26 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
     view! {
         <section>
             <h2>"Reliques"</h2>
+            <details style="margin-bottom:1rem; font-size:0.85rem; color:#555;">
+                <summary style="cursor:pointer; font-weight:bold;">
+                    "Tableau des significations des IDs d'effets (reliques)"
+                </summary>
+                <table style="border-collapse:collapse; margin-top:0.5rem;">
+                    <thead>
+                        <tr style="text-align:left; border-bottom:1px solid #ccc;">
+                            <th style="padding-right:1rem;">"ID"</th><th>"Signification"</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {RELIC_EFFECT_IDS.iter().map(|id| view! {
+                        <tr style="border-bottom:1px solid #eee;">
+                            <td><code>{format!("#{}", id)}</code></td>
+                            <td>{relic_effect_label(*id)}</td>
+                        </tr>
+                    }).collect_view()}
+                    </tbody>
+                </table>
+            </details>
             {move || {
                 let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
                 // Dedup by relic id, keep first occurrence.
@@ -59,8 +86,8 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
                                         .collect::<Vec<_>>()
                                         .join(", ")
                                 };
-                                let main = format!("#{} = {}", r.main.first().copied().unwrap_or(0), r.main.get(1).copied().unwrap_or(0));
-                                let sub = format!("#{} = {}", r.sub.first().copied().unwrap_or(0), r.sub.get(1).copied().unwrap_or(0));
+                                let main = format_relic_effect(&r.main);
+                                let sub = format_relic_effect(&r.sub);
                                 view! {
                                     <tr style="border-bottom:1px solid #eee;">
                                         <td><code style="font-size:0.75rem">{r.id}</code></td>

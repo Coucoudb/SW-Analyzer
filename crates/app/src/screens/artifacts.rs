@@ -9,8 +9,22 @@
 use leptos::prelude::*;
 use model::{Artifact, ArtifactStyle, Element};
 
+use super::effects::{
+    artifact_main_effect_label, artifact_sub_effect_label, format_artifact_main, format_artifact_sub,
+};
 use super::helpers::{element_label, monster_name};
 use crate::state::AppState;
+
+/// Liste triée des IDs de sous-effets d'artefact connus (pour le tableau de
+/// signification repliable affiché en haut de l'écran).
+const ARTIFACT_SUB_IDS: &[i32] = &[
+    200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217,
+    218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 300, 301, 302, 303, 304, 310, 311, 312,
+    313, 314,
+];
+
+/// Liste triée des IDs d'effet principal d'artefact.
+const ARTIFACT_MAIN_IDS: &[i32] = &[100, 101, 102];
 
 /// Catégorie d'artefact : attribut (élémentaire) ou type (fonctionnel).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -72,6 +86,49 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
     view! {
         <section>
             <h2>"Inventaire — artefacts"</h2>
+            <details style="margin-bottom:1rem; font-size:0.85rem; color:#555;">
+                <summary style="cursor:pointer; font-weight:bold;">
+                    "Tableau des significations des IDs d'effets (artefacts)"
+                </summary>
+                <div style="display:flex; gap:2rem; flex-wrap:wrap; margin-top:0.5rem;">
+                    <div>
+                        <h3 style="margin:0.25rem 0; font-size:0.9rem;">"Effet principal"</h3>
+                        <table style="border-collapse:collapse;">
+                            <thead>
+                                <tr style="text-align:left; border-bottom:1px solid #ccc;">
+                                    <th style="padding-right:1rem;">"ID"</th><th>"Signification"</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            {ARTIFACT_MAIN_IDS.iter().map(|id| view! {
+                                <tr style="border-bottom:1px solid #eee;">
+                                    <td><code>{format!("#{}", id)}</code></td>
+                                    <td>{artifact_main_effect_label(*id)}</td>
+                                </tr>
+                            }).collect_view()}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div>
+                        <h3 style="margin:0.25rem 0; font-size:0.9rem;">"Sous-effets"</h3>
+                        <table style="border-collapse:collapse;">
+                            <thead>
+                                <tr style="text-align:left; border-bottom:1px solid #ccc;">
+                                    <th style="padding-right:1rem;">"ID"</th><th>"Signification"</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            {ARTIFACT_SUB_IDS.iter().map(|id| view! {
+                                <tr style="border-bottom:1px solid #eee;">
+                                    <td><code>{format!("#{}", id)}</code></td>
+                                    <td>{artifact_sub_effect_label(*id)}</td>
+                                </tr>
+                            }).collect_view()}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </details>
             <div style="margin-bottom:1rem; display:flex; gap:1rem; flex-wrap:wrap; align-items:end;">
                 <label>"Catégorie "
                     <select on:change=move |ev| {
@@ -154,7 +211,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                             children=move |a| {
                                 let owner = a.equipped_on.and_then(|uid| b.monster(uid)).map(|m| monster_name(m)).unwrap_or_else(|| "—".into());
                                 let subs: Vec<String> = a.subs.iter().map(|s| {
-                                    format!("#{} = {}", s.first().copied().unwrap_or(0), s.get(1).copied().unwrap_or(0))
+                                    format_artifact_sub(s.first().copied().unwrap_or(0), s.get(1).copied().unwrap_or(0))
                                 }).collect();
                                 let elem = if a.element == 0 { "—".to_string() } else { element_label(Element::from(a.element)).to_string() };
                                 let style = artifact_style_label(a.style).unwrap_or("—");
@@ -167,8 +224,12 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                                         <td>{style}</td>
                                         <td>{artifact_main_stat_label(&a.main)}</td>
                                         <td>"+" {a.level}</td>
-                                        <td>{artifact_main_label(&a.main)}</td>
-                                        <td>{subs.join(", ")}</td>
+                                        <td>{format_artifact_main(&a.main)}</td>
+                                        <td>
+                                            <ul style="margin:0; padding-left:1rem;">
+                                            {subs.iter().map(|s| view! { <li>{s.clone()}</li> }).collect_view()}
+                                            </ul>
+                                        </td>
                                         <td>{owner}</td>
                                     </tr>
                                 }

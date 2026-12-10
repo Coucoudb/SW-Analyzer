@@ -36,9 +36,9 @@ fn App() -> impl IntoView {
 
     view! {
         <main style="font-family: system-ui, sans-serif; max-width: 72rem; margin: 2rem auto; padding: 0 1rem;">
-            <h1>"SW Optimizer"</h1>
+            <h1>"SW Analyzer Account"</h1>
             <p style="color:#666; font-size:0.9rem;">
-                "Optimiseur de runes Summoners War — 100 % client-side, calcul dans un worker dédié. "
+                "Site pour analyser son compte Summoners War. Aucun serveur, 100% en local."
                 <code>"crossOriginIsolated = "</code>
                 <strong style:color=if isolated { "green" } else { "red" }>
                     {if isolated { "true" } else { "false" }}

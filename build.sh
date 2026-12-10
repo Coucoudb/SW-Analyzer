@@ -76,6 +76,18 @@ else
         trunk build --release
 fi
 
+# Copy static assets (monster icons downloaded by scripts/download_monster_images.py
+# into public/monsters/) into dist/monsters/. Trunk's `[[assets]]` config copies
+# `public/` only when it sits next to the Trunk.toml entry HTML; we copy
+# explicitly here so it works regardless of the entry point location.
+if [ -d public/monsters ]; then
+    mkdir -p dist/monsters
+    cp -r public/monsters/. dist/monsters/
+    echo "[build] copied $(ls dist/monsters | wc -l) monster icons into dist/monsters/"
+else
+    echo "[build] WARNING: public/monsters/ missing — run 'python3 scripts/download_monster_images.py' first"
+fi
+
 # Build the optimizer worker crate (always mono-thread: the worker runs the
 # DFS engine single-threaded; no +atomics needed, avoids shared-memory bugs).
 RUSTFLAGS="-C target-feature=+bulk-memory,+mutable-globals" \

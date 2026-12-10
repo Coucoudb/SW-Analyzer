@@ -49,7 +49,7 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
                 // Star filter compares against the STATIC `base_stars` from the
                 // bestiary entry — NOT the current `m.stars`, which may be higher
                 // after evolution / awakening / upgrade during gameplay.
-                let monsters: Vec<Monster> = b.monsters.iter()
+                let mut monsters: Vec<Monster> = b.monsters.iter()
                     .filter(|m| {
                         let base = data::bestiary_entry(m.master_id)
                             .map(|e| e.base_stars)
@@ -58,6 +58,7 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
                     })
                     .cloned()
                     .collect();
+                monsters.sort_by_key(|m| m.master_id);
                 let total = b.monsters.len();
                 view! {
                     <p style="color:#666">{monsters.len()} " / " {total} " monstres"</p>
@@ -91,7 +92,7 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
                                                     <span style=move || format!("color:{}; font-weight:bold", element_color(el))>{element_label(el)}</span>
                                                 </div>
                                         <div style="color:#666; font-size:0.85rem;">
-                                            {stars_txt} " — niv. " {m.level} " — master #" {m.master_id}
+                                            {stars_txt} " — niv. " {m.level} " — #" {m.master_id}
                                         </div>
                                         <div style="font-size:0.85rem; margin-top:0.25rem;">
                                             "PV " {m.hp} " · ATQ " {m.atk} " · DÉF " {m.def} " · VIT " {m.spd}<br/>
