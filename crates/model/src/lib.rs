@@ -483,6 +483,16 @@ where
     Ok(v.iter().map(|row| row.iter().map(num_to_i32).collect()).collect())
 }
 
+/// Deserialize a JSON array of arrays of numbers into `Vec<Vec<f64>>`,
+/// keeping fractional values (e.g. `0.3` for `0.3%` artifact sub-effects).
+fn de_num_vecvec_f64<'de, D>(d: D) -> Result<Vec<Vec<f64>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let v = Option::<Vec<Vec<serde_json::Number>>>::deserialize(d)?.unwrap_or_default();
+    Ok(v.iter().map(|row| row.iter().map(num_to_f64).collect()).collect())
+}
+
 fn num_to_i32(n: &serde_json::Number) -> i32 {
     if let Some(i) = n.as_i64() {
         i as i32
@@ -490,6 +500,16 @@ fn num_to_i32(n: &serde_json::Number) -> i32 {
         f.round() as i32
     } else {
         0
+    }
+}
+
+fn num_to_f64(n: &serde_json::Number) -> f64 {
+    if let Some(i) = n.as_i64() {
+        i as f64
+    } else if let Some(f) = n.as_f64() {
+        f
+    } else {
+        0.0
     }
 }
 
@@ -561,10 +581,10 @@ pub struct SwxArtifact {
     /// `[effect_id, value, level, ?, ?]` main effect (100/101/102 = flat HP/ATK/DEF).
     #[serde(default, deserialize_with = "de_num_vec")]
     pub pri_effect: Vec<i32>,
-    /// Secondary effects; SWEX emits fractional values (e.g. `0.7`) for some
-    /// percent-based rolls, so we accept floats and round to the nearest int.
-    #[serde(default, deserialize_with = "de_num_vecvec")]
-    pub sec_effects: Vec<Vec<i32>>,
+    /// Secondary effects; SWEX emits fractional values (e.g. `0.3` for `0.3%`)
+    /// for percent-based rolls, so we keep them as `f64` to preserve precision.
+    #[serde(default, deserialize_with = "de_num_vecvec_f64")]
+    pub sec_effects: Vec<Vec<f64>>,
     #[serde(default)]
     pub locked: u8,
     #[serde(default)]
@@ -754,7 +774,8 @@ pub struct Artifact {
     pub rank: u8,
     /// Main effect `[id, value, level, ..]`; id 100/101/102 = HP/ATK/DEF flat.
     pub main: Vec<i32>,
-    pub subs: Vec<Vec<i32>>,
+    /// Secondary effects with fractional precision preserved (`0.3` = `0.3%`).
+    pub subs: Vec<Vec<f64>>,
     pub locked: bool,
     pub equipped_on: Option<u64>,
 }

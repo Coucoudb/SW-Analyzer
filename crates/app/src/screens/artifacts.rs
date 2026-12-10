@@ -211,7 +211,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                             children=move |a| {
                                 let owner = a.equipped_on.and_then(|uid| b.monster(uid)).map(|m| monster_name(m)).unwrap_or_else(|| "—".into());
                                 let subs: Vec<String> = a.subs.iter().map(|s| {
-                                    format_artifact_sub(s.first().copied().unwrap_or(0), s.get(1).copied().unwrap_or(0))
+                                    format_artifact_sub(s.first().copied().unwrap_or(0.0) as i32, s.get(1).copied().unwrap_or(0.0))
                                 }).collect();
                                 let elem = if a.element == 0 { "—".to_string() } else { element_label(Element::from(a.element)).to_string() };
                                 let style = artifact_style_label(a.style).unwrap_or("—");

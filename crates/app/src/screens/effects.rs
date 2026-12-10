@@ -26,67 +26,98 @@ pub fn artifact_main_effect_label(id: i32) -> &'static str {
     }
 }
 
+/// Indique si l'ID de sous-effet d'artefact représente une valeur en pourcentage.
+/// Basé sur les IDs documentés dans [`mechanics::artifacts`](../../mechanics/src/artifacts.rs).
+pub fn artifact_sub_is_pct(id: i32) -> bool {
+    matches!(id,
+        // Stats en %
+        202 | 204 | 206 | 208 | 209 | 210
+        // Dégâts / conditions en %
+        | 214 | 218 | 219 | 220 | 221 | 222 | 223 | 224 | 226
+        // Dégâts élémentaires en %
+        | 300..=309
+        // Dégâts crit / récup en %
+        | 400 | 401 | 404 | 407
+    )
+}
+
 /// Libellé d'un **sous-effet** d'artefact (`sec_effects[i][0]`).
 ///
 /// Source : swcalc.cz "Artifacts" + observations sur exports SWEX réels.
 pub fn artifact_sub_effect_label(id: i32) -> &'static str {
     match id {
-        // --- Stats directes ---
-        201 => "VIT +",
-        202 => "DÉF +%",
-        204 => "PV +%",
-        205 => "ATQ +",
-        206 => "Taux de crit +%",
-        208 => "Résistance +%",
-        209 => "Précision +%",
-        210 => "Dégâts de crit +%",
-        212 => "VIT +%",
-        213 => "PV +",
-        215 => "DÉF +",
-        221 => "ATQ + (proportionnelle)",
-        // --- Conditions : PV pleins / bas ---
-        200 => "ATQ +% si PV pleins",
-        203 => "PV +% (conditionnel)",
-        207 => "Dégâts +% (conditionnel)",
-        220 => "Taux de crit +% si PV bas",
-        222 => "Dégâts de crit +% si PV bas",
-        // --- Conditions : incapacités ---
-        214 => "ATQ +% sous incapacité",
-        216 => "PV +% sous incapacité",
-        217 => "Taux de crit +% sous incapacité",
-        223 => "Résistance +% sous incapacité",
-        224 => "Précision +% sous incapacité",
-        225 => "VIT + sous incapacité",
-        226 => "Dégâts +% sous incapacité",
-        // --- Dégâts / survie ---
-        218 => "Dégâts des compétences +%",
-        219 => "Dégâts reçus -%",
-        227 => "Dégâts reçus -% (élémentaire)",
-        211 => "Soins reçus +%",
-        // --- Bonus élémentaires offensifs (300-304) ---
-        300 => "Dégâts Feu +%",
-        301 => "Dégâts Eau +%",
-        302 => "Dégâts Vent +%",
-        303 => "Dégâts Lumière +%",
-        304 => "Dégâts Ténèbres +%",
-        // --- Réduction dégâts élémentaires (310-314) ---
-        310 => "Dégâts reçus Feu -%",
-        311 => "Dégâts reçus Eau -%",
-        312 => "Dégâts reçus Vent -%",
-        313 => "Dégâts reçus Lumière -%",
-        314 => "Dégâts reçus Ténèbres -%",
+        200 => "",
+        201 => "",
+        202 => "",
+        203 => "",
+        204 => "",
+        205 => "",
+        206 => "Effet aug. VIT",
+        207 => "",
+        208 => "",
+        209 => "",
+        210 => "",
+        211 => "",
+        212 => "",
+        213 => "",
+        214 => "Dgts Crit reçus",
+        215 => "Drain de vie",
+        216 => "",
+        217 => "",
+        218 => "Dgts supp. des PV",
+        219 => "Dgts supp. de l'ATQ",
+        220 => "Dgts supp. de la DEF",
+        221 => "Dgts supp. de la VIT",
+        222 => "D.Crit suiv. bon état PV",
+        223 => "D.Crit suiv. mauv. état PV",
+        224 => "D.Crit comp cible unique pdt tour",
+        225 => "Dgts de contre-attaque/attaque conjointe",
+        226 => "Effet renforcement ATQ/DEF",
+        300 => "Dgts infligés au Feu",
+        301 => "Dgts infligés à l'Eau",
+        302 => "Dgts infligés au Vent",
+        303 => "Dgts infligés à Lum.",
+        304 => "Dgts infligés aux Tén.",
+        305 => "Dgts reçus du Feu",
+        306 => "Dgts reçus de l'Eau",
+        307 => "",
+        308 => "Dgts reçu de Lum.",
+        309 => "Dgts reçu de Tén.",
+        400 => "Dgts Crit [S1]",
+        401 => "Dgts Crit [S2]",
+        402 => "Dgts Crit [S3]",
+        403 => "Dgts Crit [S4]",
+        404 => "Récup. [S1]",
+        405 => "",
+        406 => "",
+        407 => "Récup. [S3]",
+        408 => "",
+        409 => "",
+        410 => "",
+        411 => "",
+        412 => "",
         _ => "Effet d'artefact inconnu",
     }
 }
 
-/// Formate un sous-effet d'artefact : `#219 = 4 — Dégâts reçus -4 %`.
+/// Formate un sous-effet d'artefact : `#219 = 4% — Dgts reçus -%`.
 ///
-/// La valeur est suffixée par `%` lorsque le libellé contient déjà `%` ou
-/// lorsque l'ID est connu pour être un pourcentage.
-pub fn format_artifact_sub(id: i32, value: i32) -> String {
+/// La valeur est suffixée par `%` lorsque le libellé contient déjà `%`.
+/// Si la valeur est un pourcentage inférieur à 1 % (ex. `0.3`), elle est
+/// affichée avec 1 chiffre après la virgule (`0.3%`) au lieu d'être arrondie
+/// à `0%`.
+pub fn format_artifact_sub(id: i32, value: f64) -> String {
     let label = artifact_sub_effect_label(id);
-    let is_pct = label.contains('%');
-    format!("#{} = {}{} — {}", id, value, if is_pct { "%" } else { "" }, label)
+    let is_pct = artifact_sub_is_pct(id) || label.contains('%');
+    let value_str = if is_pct && value > 0.0 && value < 1.0 {
+        format!("{:.1}", value)
+    } else if is_pct && value.fract() != 0.0 {
+        // Autres valeurs fractionnaires > 1 : 1 décimale aussi (ex. 4.5)
+        format!("{:.1}", value)
+    } else {
+        format!("{}", value as i64)
+    };
+    format!("#{} = {}{} — {}", id, value_str, if is_pct { "%" } else { "" }, label)
 }
 
 /// Formate l'effet principal d'un artefact : `PV +1500` ou `#xxx = v — …`.
@@ -111,29 +142,29 @@ pub fn format_artifact_main(main: &[i32]) -> String {
 pub fn relic_effect_label(id: i32) -> &'static str {
     match id {
         // Stats de base (mêmes IDs que les runes)
-        1 => "PV +",
-        2 => "PV +%",
-        3 => "ATQ +",
-        4 => "ATQ +%",
-        5 => "DÉF +",
-        6 => "DÉF +%",
-        8 => "VIT +",
-        9 => "Taux de crit +%",
-        10 => "Dégâts de crit +%",
-        11 => "Résistance +%",
-        12 => "Précision +%",
-        // Bonus de compétence de relique (exemples observés)
-        300 => "Dégâts compétence 1 +%",
-        301 => "Dégâts compétence 2 +%",
-        302 => "Dégâts compétence 3 +%",
-        303 => "Dégâts compétence 4 +%",
-        310 => "Soins compétence +%",
-        311 => "VIT alliée +% (combat)",
-        320 => "Dégâts reçus -%",
-        321 => "PV récupérés au tour +%",
-        330 => "Effet de contrôle +% (étourdissement)",
-        331 => "Effet de contrôle +% (sleep)",
-        332 => "Effet de contrôle +% (freeze)",
+        1 => "",
+        2 => "",
+        3 => "",
+        4 => "",
+        5 => "",
+        6 => "",
+        8 => "",
+        9 => "",
+        10 => "",
+        11 => "",
+        12 => "",
+        // Bonus de compétence de relique 
+        300 => "",
+        301 => "",
+        302 => "",
+        303 => "",
+        310 => "",
+        311 => "",
+        320 => "",
+        321 => "",
+        330 => "",
+        331 => "",
+        332 => "",
         _ => "Effet de relique inconnu",
     }
 }
@@ -165,10 +196,10 @@ mod tests {
 
     #[test]
     fn artifact_sub_labels_known_ids() {
-        assert_eq!(artifact_sub_effect_label(219), "Dégâts reçus -%");
-        assert_eq!(artifact_sub_effect_label(223), "Résistance +% sous incapacité");
-        assert_eq!(artifact_sub_effect_label(221), "ATQ + (proportionnelle)");
-        assert_eq!(artifact_sub_effect_label(222), "Dégâts de crit +% si PV bas");
+        assert_eq!(artifact_sub_effect_label(219), "Dgts supp. de l'ATQ");
+        assert_eq!(artifact_sub_effect_label(223), "D.Crit suiv. mauv. état PV");
+        assert_eq!(artifact_sub_effect_label(221), "Dgts supp. de la VIT");
+        assert_eq!(artifact_sub_effect_label(222), "D.Crit suiv. bon état PV");
     }
 
     #[test]
@@ -182,21 +213,61 @@ mod tests {
     fn format_artifact_sub_example_from_user() {
         // L'exemple de l'utilisateur : #219 = 4, #223 = 15, #221 = 101, #222 = 6
         assert_eq!(
-            format_artifact_sub(219, 4),
-            "#219 = 4% — Dégâts reçus -%"
+            format_artifact_sub(219, 4.0),
+            "#219 = 4% — Dgts supp. de l'ATQ"
         );
         assert_eq!(
-            format_artifact_sub(223, 15),
-            "#223 = 15% — Résistance +% sous incapacité"
+            format_artifact_sub(223, 15.0),
+            "#223 = 15% — D.Crit suiv. maqu. état PV"
         );
         assert_eq!(
-            format_artifact_sub(221, 101),
-            "#221 = 101 — ATQ + (proportionnelle)"
+            format_artifact_sub(221, 101.0),
+            "#221 = 101% — Dgts supp. de la VIT"
         );
         assert_eq!(
-            format_artifact_sub(222, 6),
-            "#222 = 6% — Dégâts de crit +% si PV bas"
+            format_artifact_sub(222, 6.0),
+            "#222 = 6% — D.Crit suiv. bon état PV"
         );
+    }
+
+    #[test]
+    fn format_artifact_sub_fractional_percent() {
+        // Valeurs < 1% : affichées avec 1 décimale (ex. 0.3%)
+        assert_eq!(
+            format_artifact_sub(218, 0.3),
+            "#218 = 0.3% — Dgts supp. des PV"
+        );
+        assert_eq!(
+            format_artifact_sub(219, 0.5),
+            "#219 = 0.5% — Dgts supp. de l'ATQ"
+        );
+        // Valeur fractionnaire > 1 : 1 décimale aussi
+        assert_eq!(
+            format_artifact_sub(219, 4.5),
+            "#219 = 4.5% — Dgts supp. de l'ATQ"
+        );
+        // Valeur entière : affichée sans décimale
+        assert_eq!(
+            format_artifact_sub(219, 4.0),
+            "#219 = 4% — Dgts supp. de l'ATQ"
+        );
+    }
+
+    #[test]
+    fn artifact_sub_is_pct_detection() {
+        // Stats en %
+        assert!(artifact_sub_is_pct(202)); // DEF %
+        assert!(artifact_sub_is_pct(204)); // HP %
+        assert!(artifact_sub_is_pct(206)); // CR %
+        assert!(artifact_sub_is_pct(210)); // CD %
+        // Dégâts élémentaires en %
+        assert!(artifact_sub_is_pct(300));
+        assert!(artifact_sub_is_pct(304));
+        // Non-% : flat
+        assert!(!artifact_sub_is_pct(201)); // SPD flat
+        assert!(!artifact_sub_is_pct(205)); // ATK flat
+        assert!(!artifact_sub_is_pct(213)); // HP flat
+        assert!(!artifact_sub_is_pct(215)); // DEF flat
     }
 
     #[test]
