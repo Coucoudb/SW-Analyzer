@@ -58,23 +58,16 @@ pub struct AppState {
     pub isolated: bool,
     /// Optimizer session (team, locked runes, last results).
     pub opt: OptimizerState,
-    /// WASM worker pool (step 5): rayon threads on a SharedArrayBuffer when
-    /// `isolated` is true, mono-thread fallback otherwise.
-    pub pool: WorkerPool,
 }
 
 impl AppState {
     pub fn new(isolated: bool) -> Self {
-        // Initialise the rayon worker pool when the page is cross-origin
-        // isolated (COOP/COEP). Falls back to mono-thread silently otherwise.
-        let pool = WorkerPool::init();
         Self {
             box_: RwSignal::new(None),
             screen: RwSignal::new(Screen::Import),
             import_error: RwSignal::new(None),
             isolated,
             opt: OptimizerState::new(),
-            pool,
         }
     }
 

@@ -11,15 +11,17 @@
 //! - No wasm-bindgen-rayon workers needed
 //! - Clean separation between UI and computation
 
-use std::sync::{Arc, Mutex};
-
+use std::sync::Arc;
+use std::cell::RefCell;
+use std::rc::Rc;
 use wasm_bindgen::{prelude::*, JsCast};
 use js_sys;
 use web_sys::{MessageEvent, Worker, console};
 
 use serde::{Serialize, Deserialize};
+use serde_wasm_bindgen::from_value;
 
-use optimizer::{Build, MinStats, OptimizeParams, SetRequirement, SortKey};
+use optimizer::{Build, OptimizeParams, SortKey};
 use mechanics::Stats;
 use model::RuneSet;
 
@@ -30,8 +32,6 @@ use model::RuneSet;
 /// Shared handle to the optimizer worker state, provided at the root.
 #[derive(Clone, Default)]
 pub struct WorkerPool {
-    /// The Web Worker instance for the optimizer.
-    pub worker: Option<Worker>,
     /// Whether the worker is ready to process requests.
     pub worker_ready: bool,
 }
@@ -40,13 +40,32 @@ pub struct WorkerPool {
 pub struct OptResult {
     pub builds: Vec<Build>,
     pub explored_hint: usize,
-    pub used_parallel: bool,
     pub elapsed_ms: f64,
 }
 
 // ---------------------------------------------------------------------------
 // DTO Types
 // ---------------------------------------------------------------------------
+
+/// Worker message types
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum WorkerMessage {
+    /// Worker is ready
+    Ready {},
+    /// Optimization result
+    Result {
+        request_id: u64,
+        elapsed_ms: f64,
+        explored_count: usize,
+        builds: Vec<BuildDto>,
+    },
+    /// Error response
+    Error {
+        request_id: Option<u64>,
+        error: String,
+    },
+}
 
 /// Request DTO for sending to the optimizer worker.
 #[derive(Debug, Clone, Serialize)]
@@ -55,6 +74,12 @@ struct OptimizeRequestDto {
     request_id: u64,
     #[serde(rename = "type")]
     message_type: String,
+    params: OptimizeParamsDto,
+}
+
+/// Optimization parameters DTO
+#[derive(Debug, Clone, Serialize)]
+struct OptimizeParamsDto {
     base: BaseStatsDto,
     runes: Vec<RuneDto>,
     allowed_sets: Vec<u8>,
@@ -153,22 +178,30 @@ struct StatsDto {
 // Worker State Management
 // ---------------------------------------------------------------------------
 
-/// Global worker state for managing communication with the worker
-struct WorkerState {
-    worker: Option<Worker>,
-    request_counter: Mutex<u64>,
-    pending_callbacks: Mutex<std::collections::HashMap<u64, Arc<dyn Fn(OptResult) + Send + Sync>>>,
-    worker_ready: bool,
+/// Global worker state for managing communication with the worker.
+/// Note: Web Worker types are not Send/Sync, so we use Rc<RefCell<...>> for the worker.
+/// In WASM, we're single-threaded, so we can use a thread-local static.
+fn worker_inner() -> Rc<RefCell<WorkerStateInner>> {
+    thread_local! {
+        static INNER: Rc<RefCell<WorkerStateInner>> = Rc::new(RefCell::new(WorkerStateInner {
+            worker: None,
+            request_counter: 0,
+            pending_callbacks: std::collections::HashMap::new(),
+            worker_ready: false,
+            current_request_id: None,
+            running: false,
+        }));
+    }
+    INNER.with(|inner| inner.clone())
 }
 
-// Global worker state instance
-lazy_static::lazy_static! {
-    static ref WORKER_STATE: Mutex<WorkerState> = Mutex::new(WorkerState {
-        worker: None,
-        request_counter: Mutex::new(0),
-        pending_callbacks: Mutex::new(std::collections::HashMap::new()),
-        worker_ready: false,
-    });
+struct WorkerStateInner {
+    worker: Option<Worker>,
+    request_counter: u64,
+    pending_callbacks: std::collections::HashMap<u64, Arc<dyn Fn(OptResult) + Send + Sync>>,
+    worker_ready: bool,
+    current_request_id: Option<u64>,
+    running: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -207,10 +240,7 @@ fn u8_to_sort_key(val: u8) -> SortKey {
 
 /// Convert OptimizeParams to a DTO for serialization
 fn params_to_dto(params: &OptimizeParams) -> OptimizeRequestDto {
-    OptimizeRequestDto {
-        version: 1,
-        request_id: 0, // Will be set when sending
-        message_type: "optimize".to_string(),
+    let request_params = OptimizeParamsDto {
         base: BaseStatsDto {
             hp: params.base.hp,
             atk: params.base.atk,
@@ -251,6 +281,13 @@ fn params_to_dto(params: &OptimizeParams) -> OptimizeRequestDto {
         sort: sort_key_to_u8(params.sort),
         damage_multiplier: params.damage_multiplier,
         locked_rune_ids: params.locked_rune_ids.clone(),
+    };
+    
+    OptimizeRequestDto {
+        version: 1,
+        request_id: 0, // Will be set when sending
+        message_type: "optimize".to_string(),
+        params: request_params,
     }
 }
 
@@ -288,61 +325,68 @@ fn build_dtos_to_builds(dtos: Vec<BuildDto>) -> Vec<Build> {
 
 impl WorkerPool {
     /// Create a new WorkerPool that uses a dedicated Web Worker for optimization.
-    pub fn init() -> Self {
+    pub fn new() -> Self {
         // Check if we're in a browser environment (not a worker)
         if web_sys::window().is_none() {
             return WorkerPool::default();
         }
 
-        // Create the worker from the worker script
+        // Initialize the worker and global state
         let worker_url = "/optimizer-worker/optimizer-worker.js";
         
         match web_sys::Worker::new(worker_url) {
             Ok(worker) => {
                 // Initialize global worker state
-                if let Ok(mut state) = WORKER_STATE.lock() {
-                    state.worker = Some(worker.clone());
-                }
+                worker_inner().borrow_mut().worker = Some(worker.clone());
 
                 // Set up message handler
                 let onmessage_callback = Closure::wrap(Box::new(move |event: MessageEvent| {
                     let data = event.data();
-                    if let Some(text) = data.as_string() {
-                        match serde_json::from_str::<OptimizeResponseDto>(&text) {
-                            Ok(response) => {
-                                if response.status == "ready" {
-                                    // Mark worker as ready
-                                    if let Ok(mut state) = WORKER_STATE.lock() {
-                                        state.worker_ready = true;
-                                    }
-                                } else if response.status == "startup_error" {
-                                    console::error_1(&JsValue::from_str(&format!(
-                                        "[worker] Startup error: {:?}", response.error
-                                    )));
-                                } else if response.status == "ok" || response.status == "error" {
-                                    // Handle optimization response
-                                    let request_id = response.request_id;
-                                    let builds = build_dtos_to_builds(response.builds);
-                                    
+                    
+                    // Try to parse as structured object first
+                    if let Ok(message) = from_value::<WorkerMessage>(data.clone()) {
+                        match message {
+                            WorkerMessage::Ready {} => {
+                                worker_inner().borrow_mut().worker_ready = true;
+                            }
+                            WorkerMessage::Result { request_id, elapsed_ms, explored_count, builds } => {
+                                // Check if this is the current request
+                                let inner_rc = worker_inner();
+                                let mut inner = inner_rc.borrow_mut();
+                                if Some(request_id) == inner.current_request_id {
+                                    let builds = build_dtos_to_builds(builds);
                                     let result = OptResult {
                                         builds,
-                                        explored_hint: response.explored_count,
-                                        used_parallel: false,
-                                        elapsed_ms: response.elapsed_ms,
+                                        explored_hint: explored_count,
+                                        elapsed_ms,
                                     };
                                     
                                     // Find and call the callback
-                                    if let Ok(mut state) = WORKER_STATE.lock() {
-                                        if let Ok(mut callbacks) = state.pending_callbacks.lock() {
-                                            if let Some(callback) = callbacks.remove(&request_id) {
-                                                callback(result);
-                                            } else {
-                                                console::warn_1(&JsValue::from_str(&format!(
-                                                    "[worker] No callback found for request id: {}", request_id
-                                                )));
-                                            }
-                                        }
+                                    if let Some(callback) = inner.pending_callbacks.remove(&request_id) {
+                                        inner.running = false;
+                                        callback(result);
                                     }
+                                }
+                            }
+                            WorkerMessage::Error { request_id, error } => {
+                                let inner_rc = worker_inner();
+                                let mut inner = inner_rc.borrow_mut();
+                                if request_id.map_or(true, |id| Some(id) == inner.current_request_id) {
+                                    inner.running = false;
+                                    console::error_1(&JsValue::from_str(&format!(
+                                        "[worker] Error: {}", error
+                                    )));
+                                }
+                            }
+                        }
+                    } else if let Some(text) = data.as_string() {
+                        // Fallback to JSON parsing for backward compatibility
+                        match serde_json::from_str::<OptimizeResponseDto>(&text) {
+                            Ok(response) => {
+                                if response.status == "ready" {
+                                    worker_inner().borrow_mut().worker_ready = true;
+                                } else if response.status == "error" {
+                                    worker_inner().borrow_mut().running = false;
                                 }
                             }
                             Err(e) => {
@@ -361,7 +405,6 @@ impl WorkerPool {
                 onmessage_callback.forget();
 
                 WorkerPool {
-                    worker: Some(worker),
                     worker_ready: false,
                 }
             }
@@ -386,17 +429,14 @@ impl WorkerPool {
 ///
 /// `on_done` is called on the main thread with the result.
 pub fn run_optimization(
-    _pool: WorkerPool,
     params: OptimizeParams,
     on_done: Arc<dyn Fn(OptResult) + Send + Sync>,
 ) {
-    // Get or create the worker
+    // Get the worker from global state
     let worker = {
-        if let Ok(state) = WORKER_STATE.lock() {
-            state.worker.clone()
-        } else {
-            None
-        }
+        let inner_rc = worker_inner();
+        let inner = inner_rc.borrow();
+        inner.worker.clone()
     };
 
     let worker = match worker {
@@ -410,18 +450,16 @@ pub fn run_optimization(
 
     // Generate request ID and store callback
     let request_id = {
-        if let Ok(mut state) = WORKER_STATE.lock() {
-            let mut counter = state.request_counter.lock().unwrap();
-            let id = *counter;
-            *counter += 1;
-            if let Ok(mut callbacks) = state.pending_callbacks.lock() {
-                callbacks.insert(id, Arc::clone(&on_done));
-            }
-            id
-        } else {
-            fallback_optimization(params, on_done);
-            return;
-        }
+        let inner_rc = worker_inner();
+        let mut inner = inner_rc.borrow_mut();
+        let id = inner.request_counter;
+        inner.request_counter += 1;
+        inner.pending_callbacks.insert(id, Arc::clone(&on_done));
+        
+        // Set current request and running state
+        inner.current_request_id = Some(id);
+        inner.running = true;
+        id
     };
 
     // Convert params to DTO
@@ -434,12 +472,8 @@ pub fn run_optimization(
             console::error_1(&JsValue::from_str(&format!(
                 "[worker] Failed to send message: {:?}", e
             )));
-            // Remove callback since we couldn't send the request
-            if let Ok(mut state) = WORKER_STATE.lock() {
-                if let Ok(mut callbacks) = state.pending_callbacks.lock() {
-                    callbacks.remove(&request_id);
-                }
-            }
+            // Reset running state
+            worker_inner().borrow_mut().running = false;
             // Fallback to direct calculation
             fallback_optimization(params, Arc::clone(&on_done));
         }
@@ -447,12 +481,8 @@ pub fn run_optimization(
         console::error_1(&JsValue::from_str(
             "[worker] Failed to serialize request"
         ));
-        // Remove callback since we couldn't serialize
-        if let Ok(mut state) = WORKER_STATE.lock() {
-            if let Ok(mut callbacks) = state.pending_callbacks.lock() {
-                callbacks.remove(&request_id);
-            }
-        }
+        // Reset running state
+        worker_inner().borrow_mut().running = false;
         // Fallback to direct calculation
         fallback_optimization(params, on_done);
     }
@@ -464,8 +494,6 @@ fn fallback_optimization(params: OptimizeParams, on_done: Arc<dyn Fn(OptResult) 
         "[worker] Using fallback direct optimization"
     ));
     
-    let use_parallel = false;
-    
     if let Some(window) = web_sys::window() {
         if let Some(perf) = window.performance() {
             let t0 = perf.now();
@@ -476,7 +504,6 @@ fn fallback_optimization(params: OptimizeParams, on_done: Arc<dyn Fn(OptResult) 
             on_done(OptResult {
                 explored_hint: builds.len(),
                 builds,
-                used_parallel: use_parallel,
                 elapsed_ms: t1 - t0,
             });
             return;
@@ -488,7 +515,6 @@ fn fallback_optimization(params: OptimizeParams, on_done: Arc<dyn Fn(OptResult) 
     on_done(OptResult {
         explored_hint: builds.len(),
         builds,
-        used_parallel: false,
         elapsed_ms: 0.0,
     });
 }

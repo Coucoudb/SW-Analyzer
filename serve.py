@@ -8,6 +8,10 @@ multi-threaded WASM (SharedArrayBuffer):
 With these headers, `crossOriginIsolated === true` in the browser and
 `wasm-bindgen-rayon` (step 5) can spawn workers on a SharedArrayBuffer.
 
+Monster icons are served locally from `dist/monsters/` (downloaded once by
+`scripts/download_monster_images.py` into `crates/app/public/monsters/`, then
+copied to `dist/` by Trunk at build time) — no external proxy needed anymore.
+
 Usage:
     python3 serve.py            # serves ./dist on http://127.0.0.1:8080
     python3 serve.py --build    # runs `trunk build --release` first
@@ -77,6 +81,7 @@ def main():
     with socketserver.ThreadingTCPServer((args.host, args.port), Handler) as httpd:
         print(f"[serve] serving {DIST} on http://{args.host}:{args.port}")
         print(f"[serve] headers: COOP={COOP}, COEP={COEP}")
+        print("[serve] monster icons served locally from dist/monsters/ (no swarfarm dependency)")
         print("[serve] open the URL and check `crossOriginIsolated === true` in devtools")
         httpd.serve_forever()
 

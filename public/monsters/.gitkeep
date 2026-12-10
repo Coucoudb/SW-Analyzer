@@ -1,0 +1,4 @@
+# Images de monstres téléchargées localement par :
+#   python3 scripts/download_monster_images.py
+# (voir scripts/update_bestiary.py pour régénérer bestiary.json depuis SWARFARM).
+# Ce dossier est copié dans dist/monsters/ par Trunk au build.

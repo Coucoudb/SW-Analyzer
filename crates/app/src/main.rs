@@ -29,19 +29,16 @@ fn cross_origin_isolated() -> bool {
 #[component]
 fn App() -> impl IntoView {
     let isolated = cross_origin_isolated();
-    // AppState::new also initialises the rayon worker pool (step 5) when
-    // `isolated` is true.
     let state = AppState::new(isolated);
-    let pool = state.pool.clone();
     provide_context(state.clone());
 
     let header_note = "Calcul dans un worker dédié — interface toujours réactive.".to_string();
 
     view! {
         <main style="font-family: system-ui, sans-serif; max-width: 72rem; margin: 2rem auto; padding: 0 1rem;">
-            <h1>"SW Optimizer"</h1>
+            <h1>"SW Analyzer Account"</h1>
             <p style="color:#666; font-size:0.9rem;">
-                "Optimiseur de runes Summoners War — 100 % client-side, calcul dans un worker dédié. "
+                "Site pour analyser son compte Summoners War. Aucun serveur, 100% en local."
                 <code>"crossOriginIsolated = "</code>
                 <strong style:color=if isolated { "green" } else { "red" }>
                     {if isolated { "true" } else { "false" }}
@@ -55,14 +52,7 @@ fn App() -> impl IntoView {
 }
 
 fn main() {
-    // When `wasm-bindgen-rayon` spawns its worker pool, each worker loads this
-    // same `app_bg.wasm` module and wasm-bindgen runs the start function (i.e.
-    // this `main`) inside the worker as well. A worker has no `window`, so
-    // `tachys::dom::window()` (`web_sys::window().unwrap()`) panics with
-    // "called `Option::unwrap()` on a `None` value" at dom.rs:7 — exactly the
-    // crash seen when the +atomics pool initialises. Guard: only mount the UI
-    // when we actually run in a page (window present); workers just return and
-    // serve rayon tasks.
+    // Only mount the UI when we actually run in a page (window present)
     if web_sys::window().is_none() {
         return;
     }

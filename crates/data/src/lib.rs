@@ -10,9 +10,25 @@
 //!
 //! This crate is pure Rust: no `web-sys`.
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
+
+/// Désérialise un champ qui peut être soit une valeur JSON native, soit une
+/// chaîne contenant du JSON (cas de `multiplier_raw` dans bestiary.json :
+/// `"[[\"ATK\", \"*\", 3.6]]"`).
+fn parse_json_string_opt<'de, D>(deserializer: D) -> Result<Option<serde_json::Value>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(opt.map(|v| match v {
+        serde_json::Value::String(s) => {
+            serde_json::from_str(&s).unwrap_or(serde_json::Value::String(s))
+        }
+        other => other,
+    }))
+}
 
 /// Raw JSON embedded at compile time.
 const BESTIARY_JSON: &str = include_str!("../bestiary.json");
@@ -34,6 +50,11 @@ struct MonsterEntry {
     name: String,
     #[allow(dead_code)]
     slug: String,
+    /// Nom du fichier image local, e.g. `unit_icon_0065_1_4.png`. L'image est
+    /// téléchargée dans `crates/app/public/monsters/` par
+    /// `scripts/download_monster_images.py` et servie depuis `/monsters/`.
+    #[serde(default)]
+    image_filename: Option<String>,
     element: u8,
     archetype: u8,
     base_stars: u8,
@@ -62,7 +83,9 @@ struct SkillEntry {
     cooltime: Option<u32>,
     max_level: u32,
     multiplier: Option<String>,
-    #[serde(default)]
+    /// Dans le bestiary.json original, `multiplier_raw` est une chaîne JSON
+    /// stringifiée (ex. `"[[\"ATK\", \"*\", 3.6]]"`) ; on la parse à la volée.
+    #[serde(default, deserialize_with = "parse_json_string_opt")]
     multiplier_raw: Option<serde_json::Value>,
     #[serde(default)]
     scales_with: Vec<String>,
@@ -85,6 +108,8 @@ struct LeaderSkillEntry {
 pub struct BestiaryMonster {
     pub master_id: u32,
     pub name: String,
+    /// Nom du fichier image local (`unit_icon_XXXX_Y_Z.png`), si connu.
+    pub image_filename: Option<String>,
     pub element: u8,    // 1 water, 2 fire, 3 wind, 4 light, 5 dark
     pub archetype: u8,  // 1 attack, 2 defense, 3 hp, 4 support, 5 material
     pub base_stars: u8,
@@ -192,6 +217,7 @@ impl Bestiary {
                         BestiaryMonster {
                             master_id: id,
                             name: m.name,
+                            image_filename: m.image_filename,
                             element: m.element,
                             archetype: m.archetype,
                             base_stars,
@@ -285,6 +311,21 @@ impl Bestiary {
 /// e.g. 24914 = Leah.
 pub fn bestiary_entry(master_id: u32) -> Option<&'static BestiaryMonster> {
     Bestiary::global().monster(master_id)
+}
+
+/// Base URL des icônes de monstres servies en local (téléchargées par
+/// `scripts/download_monster_images.py` dans `public/monsters/`, copiées dans
+/// `dist/monsters/` par Trunk au build). L'app est ainsi 100 % autonome,
+/// sans dépendance à swarfarm.com.
+pub const MONSTER_ICON_BASE: &str = "/monsters/";
+
+/// URL locale de l'icône d'un monstre, ex.
+/// `/monsters/unit_icon_0065_1_4.png` (fichier statique servi depuis `dist/`).
+/// Returns `None` when the bestiary entry has no image.
+pub fn monster_image_url(master_id: u32) -> Option<String> {
+    bestiary_entry(master_id)
+        .and_then(|e| e.image_filename.as_ref())
+        .map(|fn_name| format!("{}{}", MONSTER_ICON_BASE, fn_name))
 }
 
 /// Convenience: base stats of a monster at max level for its natural stars.

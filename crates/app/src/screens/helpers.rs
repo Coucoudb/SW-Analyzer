@@ -94,3 +94,10 @@ pub fn native_stars(m: &Monster) -> u8 {
         .map(|e| e.base_stars)
         .unwrap_or(m.stars)
 }
+
+/// URL locale de l'icône d'un monstre (`/monsters/<image_filename>`, servie
+/// en statique depuis `dist/` — téléchargée par `scripts/download_monster_images.py`).
+/// Returns `None` when the bestiary entry has no image filename.
+pub fn monster_image_url(master_id: u32) -> Option<String> {
+    data::monster_image_url(master_id)
+}

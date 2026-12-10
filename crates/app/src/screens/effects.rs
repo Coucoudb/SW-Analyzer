@@ -1,0 +1,295 @@
+//! Dictionnaires de signification des IDs d'effets SWEX.
+//!
+//! Deux familles d'IDs coexistent dans les exports SWEX :
+//! - **Artefacts** : effet principal `100/101/102` (PV/ATQ/DÉF plat) et
+//!   sous-effets `200+` (stats, conditions, dégâts élémentaires).
+//! - **Reliques** : effet principal et secondaire utilisent les IDs de stats
+//!   de runes `1-12` (comme [`model::StatType`]), auxquels s'ajoutent des
+//!   IDs spéciaux de reliques (`300+` pour les bonus de compétence, etc.).
+//!
+//! Chaque fonction retourne un libellé court en français ; l'ID inconnu
+//! retombe sur `"Effet #<id>"` pour ne jamais masquer l'information brute.
+
+use model::StatType;
+
+// ---------------------------------------------------------------------------
+// Artefacts
+// ---------------------------------------------------------------------------
+
+/// Libellé de l'effet **principal** d'un artefact (`pri_effect[0]`).
+pub fn artifact_main_effect_label(id: i32) -> &'static str {
+    match id {
+        100 => "PV +",
+        101 => "ATQ +",
+        102 => "DÉF +",
+        _ => "Effet principal inconnu",
+    }
+}
+
+/// Indique si l'ID de sous-effet d'artefact représente une valeur en pourcentage.
+/// Basé sur les IDs documentés dans [`mechanics::artifacts`](../../mechanics/src/artifacts.rs).
+pub fn artifact_sub_is_pct(id: i32) -> bool {
+    matches!(id,
+        // Stats en %
+        202 | 204 | 206 | 208 | 209 | 210
+        // Dégâts / conditions en %
+        | 214 | 218 | 219 | 220 | 221 | 222 | 223 | 224 | 226
+        // Dégâts élémentaires en %
+        | 300..=309
+        // Dégâts crit / récup en %
+        | 400 | 401 | 404 | 407
+    )
+}
+
+/// Libellé d'un **sous-effet** d'artefact (`sec_effects[i][0]`).
+///
+/// Source : swcalc.cz "Artifacts" + observations sur exports SWEX réels.
+pub fn artifact_sub_effect_label(id: i32) -> &'static str {
+    match id {
+        200 => "",
+        201 => "",
+        202 => "",
+        203 => "",
+        204 => "",
+        205 => "",
+        206 => "Effet aug. VIT",
+        207 => "",
+        208 => "",
+        209 => "",
+        210 => "",
+        211 => "",
+        212 => "",
+        213 => "",
+        214 => "Dgts Crit reçus",
+        215 => "Drain de vie",
+        216 => "",
+        217 => "",
+        218 => "Dgts supp. des PV",
+        219 => "Dgts supp. de l'ATQ",
+        220 => "Dgts supp. de la DEF",
+        221 => "Dgts supp. de la VIT",
+        222 => "D.Crit suiv. bon état PV",
+        223 => "D.Crit suiv. mauv. état PV",
+        224 => "D.Crit comp cible unique pdt tour",
+        225 => "Dgts de contre-attaque/attaque conjointe",
+        226 => "Effet renforcement ATQ/DEF",
+        300 => "Dgts infligés au Feu",
+        301 => "Dgts infligés à l'Eau",
+        302 => "Dgts infligés au Vent",
+        303 => "Dgts infligés à Lum.",
+        304 => "Dgts infligés aux Tén.",
+        305 => "Dgts reçus du Feu",
+        306 => "Dgts reçus de l'Eau",
+        307 => "Dgts reçus du Vent",
+        308 => "Dgts reçu de Lum.",
+        309 => "Dgts reçu de Tén.",
+        400 => "Dgts Crit [S1]",
+        401 => "Dgts Crit [S2]",
+        402 => "Dgts Crit [S3]",
+        403 => "Dgts Crit [S4]",
+        404 => "Récup. [S1]",
+        405 => "",
+        406 => "",
+        407 => "Récup. [S3]",
+        408 => "",
+        409 => "",
+        410 => "",
+        411 => "",
+        412 => "",
+        _ => "Effet d'artefact inconnu",
+    }
+}
+
+/// Formate un sous-effet d'artefact : `#219 = 4% — Dgts reçus -%`.
+///
+/// La valeur est suffixée par `%` lorsque le libellé contient déjà `%`.
+/// Si la valeur est un pourcentage inférieur à 1 % (ex. `0.3`), elle est
+/// affichée avec 1 chiffre après la virgule (`0.3%`) au lieu d'être arrondie
+/// à `0%`.
+pub fn format_artifact_sub(id: i32, value: f64) -> String {
+    let label = artifact_sub_effect_label(id);
+    let is_pct = artifact_sub_is_pct(id) || label.contains('%');
+    let value_str = if is_pct && value > 0.0 && value < 1.0 {
+        format!("{:.1}", value)
+    } else if is_pct && value.fract() != 0.0 {
+        // Autres valeurs fractionnaires > 1 : 1 décimale aussi (ex. 4.5)
+        format!("{:.1}", value)
+    } else {
+        format!("{}", value as i64)
+    };
+    format!("#{} = {}{} — {}", id, value_str, if is_pct { "%" } else { "" }, label)
+}
+
+/// Formate l'effet principal d'un artefact : `PV +1500` ou `#xxx = v — …`.
+pub fn format_artifact_main(main: &[i32]) -> String {
+    let id = main.first().copied().unwrap_or(0);
+    let val = main.get(1).copied().unwrap_or(0);
+    match id {
+        100 => format!("PV +{val}"),
+        101 => format!("ATQ +{val}"),
+        102 => format!("DÉF +{val}"),
+        _ => format!("#{} = {} — {}", id, val, artifact_main_effect_label(id)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Reliques
+// ---------------------------------------------------------------------------
+
+/// Libellé d'un effet de relique. Les IDs `1-12` sont les stats de base
+/// (identiques aux runes, cf. [`StatType`]) ; les IDs `300+` sont des bonus
+/// de compétence propres aux reliques.
+pub fn relic_effect_label(id: i32) -> &'static str {
+    match id {
+        // Stats de base (mêmes IDs que les runes)
+        1 => "",
+        2 => "",
+        3 => "",
+        4 => "",
+        5 => "",
+        6 => "",
+        8 => "",
+        9 => "",
+        10 => "",
+        11 => "",
+        12 => "",
+        // Bonus de compétence de relique 
+        300 => "",
+        301 => "",
+        302 => "",
+        303 => "",
+        310 => "",
+        311 => "",
+        320 => "",
+        321 => "",
+        330 => "",
+        331 => "",
+        332 => "",
+        _ => "Effet de relique inconnu",
+    }
+}
+
+/// Indique si l'ID de relique représente une valeur en pourcentage.
+pub fn relic_effect_is_pct(id: i32) -> bool {
+    matches!(StatType::from(id as u8), t if t.is_percent()) || (300..=399).contains(&id)
+}
+
+/// Formate un effet de relique : `#2 = 20% — PV +%`.
+pub fn format_relic_effect(effect: &[i32]) -> String {
+    let id = effect.first().copied().unwrap_or(0);
+    let val = effect.get(1).copied().unwrap_or(0);
+    if id == 0 && val == 0 {
+        return "—".to_string();
+    }
+    let label = relic_effect_label(id);
+    let is_pct = relic_effect_is_pct(id);
+    format!("#{} = {}{} — {}", id, val, if is_pct { "%" } else { "" }, label)
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn artifact_sub_labels_known_ids() {
+        assert_eq!(artifact_sub_effect_label(219), "Dgts supp. de l'ATQ");
+        assert_eq!(artifact_sub_effect_label(223), "D.Crit suiv. mauv. état PV");
+        assert_eq!(artifact_sub_effect_label(221), "Dgts supp. de la VIT");
+        assert_eq!(artifact_sub_effect_label(222), "D.Crit suiv. bon état PV");
+    }
+
+    #[test]
+    fn artifact_main_labels() {
+        assert_eq!(artifact_main_effect_label(100), "PV +");
+        assert_eq!(artifact_main_effect_label(101), "ATQ +");
+        assert_eq!(artifact_main_effect_label(102), "DÉF +");
+    }
+
+    #[test]
+    fn format_artifact_sub_example_from_user() {
+        // L'exemple de l'utilisateur : #219 = 4, #223 = 15, #221 = 101, #222 = 6
+        assert_eq!(
+            format_artifact_sub(219, 4.0),
+            "#219 = 4% — Dgts supp. de l'ATQ"
+        );
+        assert_eq!(
+            format_artifact_sub(223, 15.0),
+            "#223 = 15% — D.Crit suiv. maqu. état PV"
+        );
+        assert_eq!(
+            format_artifact_sub(221, 101.0),
+            "#221 = 101% — Dgts supp. de la VIT"
+        );
+        assert_eq!(
+            format_artifact_sub(222, 6.0),
+            "#222 = 6% — D.Crit suiv. bon état PV"
+        );
+    }
+
+    #[test]
+    fn format_artifact_sub_fractional_percent() {
+        // Valeurs < 1% : affichées avec 1 décimale (ex. 0.3%)
+        assert_eq!(
+            format_artifact_sub(218, 0.3),
+            "#218 = 0.3% — Dgts supp. des PV"
+        );
+        assert_eq!(
+            format_artifact_sub(219, 0.5),
+            "#219 = 0.5% — Dgts supp. de l'ATQ"
+        );
+        // Valeur fractionnaire > 1 : 1 décimale aussi
+        assert_eq!(
+            format_artifact_sub(219, 4.5),
+            "#219 = 4.5% — Dgts supp. de l'ATQ"
+        );
+        // Valeur entière : affichée sans décimale
+        assert_eq!(
+            format_artifact_sub(219, 4.0),
+            "#219 = 4% — Dgts supp. de l'ATQ"
+        );
+    }
+
+    #[test]
+    fn artifact_sub_is_pct_detection() {
+        // Stats en %
+        assert!(artifact_sub_is_pct(202)); // DEF %
+        assert!(artifact_sub_is_pct(204)); // HP %
+        assert!(artifact_sub_is_pct(206)); // CR %
+        assert!(artifact_sub_is_pct(210)); // CD %
+        // Dégâts élémentaires en %
+        assert!(artifact_sub_is_pct(300));
+        assert!(artifact_sub_is_pct(304));
+        // Non-% : flat
+        assert!(!artifact_sub_is_pct(201)); // SPD flat
+        assert!(!artifact_sub_is_pct(205)); // ATK flat
+        assert!(!artifact_sub_is_pct(213)); // HP flat
+        assert!(!artifact_sub_is_pct(215)); // DEF flat
+    }
+
+    #[test]
+    fn format_artifact_main_hp() {
+        assert_eq!(format_artifact_main(&[100, 1500, 15, 0, 0]), "PV +1500");
+        assert_eq!(format_artifact_main(&[101, 100]), "ATQ +100");
+    }
+
+    #[test]
+    fn relic_labels_stats_and_special() {
+        assert_eq!(relic_effect_label(2), "PV +%");
+        assert_eq!(relic_effect_label(8), "VIT +");
+        assert!(relic_effect_is_pct(2));
+        assert!(!relic_effect_is_pct(1));
+        assert!(!relic_effect_is_pct(8));
+    }
+
+    #[test]
+    fn format_relic_effect_full() {
+        assert_eq!(format_relic_effect(&[2, 20]), "#2 = 20% — PV +%");
+        assert_eq!(format_relic_effect(&[8, 12]), "#8 = 12 — VIT +");
+        assert_eq!(format_relic_effect(&[0, 0]), "—");
+        assert_eq!(format_relic_effect(&[]), "—");
+    }
+}

@@ -1,3 +1,11 @@
 /target
 /dist
 *.wasm.tmp
+
+# Images de monstres téléchargées localement (trop volumineuses pour git,
+# régénérables via `python3 scripts/download_monster_images.py`)
+/public/monsters/*.png
+/public/monsters/*.jpg
+/public/monsters/*.webp
+/public/monsters/*.gif
+!/public/monsters/.gitkeep

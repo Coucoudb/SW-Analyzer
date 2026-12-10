@@ -11,7 +11,6 @@ description = "Leptos WASM UI: import SWEX, box, inventory, optimizer screen, co
 model = { path = "../model" }
 data = { path = "../data" }
 mechanics = { path = "../mechanics" }
-# No threads feature needed - we use a dedicated Web Worker instead
 optimizer = { path = "../optimizer" }
 
 # default-features = false + explicit features: we only need CSR. This avoids
@@ -49,8 +48,9 @@ web-sys = { version = "0.3", features = [
 console_error_panic_hook = "0.1"
 serde = { workspace = true }
 serde_json = { workspace = true }
+serde-wasm-bindgen = "0.6"
 # For lazy_static in worker state
-lazy_static = "1.4"
+once_cell = { version = "1.18", features = ["unstable"] }
 
 [dev-dependencies]
 wasm-bindgen-test = "0.3"

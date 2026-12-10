@@ -19,124 +19,135 @@ use wasm_bindgen::prelude::*;
 
 /// Request DTO sent from the UI to the worker.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct OptimizeRequest {
+pub struct OptimizeRequest {
     /// Protocol version for future compatibility.
-    version: u32,
+    pub version: u32,
     /// Unique identifier for this request (to match responses).
-    request_id: u64,
+    pub request_id: u64,
+    /// Optimization parameters.
+    pub params: OptimizeParamsDto,
+}
+
+/// Optimization parameters DTO
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OptimizeParamsDto {
     /// Base stats of the monster.
-    base: BaseStatsDto,
+    pub base: BaseStatsDto,
     /// All runes available for the build.
-    runes: Vec<RuneDto>,
+    pub runes: Vec<RuneDto>,
     /// Allowed sets for filler runes.
-    allowed_sets: Vec<u8>,
+    pub allowed_sets: Vec<u8>,
     /// Required set slots (SET1/SET2/SET3).
-    set_requirements: Vec<SetRequirementDto>,
+    pub set_requirements: Vec<SetRequirementDto>,
     /// Minimum stats constraints.
-    min: MinStatsDto,
+    pub min: MinStatsDto,
     /// Number of builds to return.
-    top_n: usize,
+    pub top_n: usize,
     /// Sort key for ranking builds.
-    sort: u8,
+    pub sort: u8,
     /// Skill multiplier for damage calculation.
-    damage_multiplier: f64,
+    pub damage_multiplier: f64,
     /// Rune IDs that are locked by previous team members.
-    locked_rune_ids: Vec<u64>,
+    pub locked_rune_ids: Vec<u64>,
 }
 
 /// Simplified base stats for serialization.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct BaseStatsDto {
-    hp: i32,
-    atk: i32,
-    def: i32,
-    spd: i32,
-    crit_rate: i32,
-    crit_dmg: i32,
-    resist: i32,
-    accuracy: i32,
+pub struct BaseStatsDto {
+    pub hp: i32,
+    pub atk: i32,
+    pub def: i32,
+    pub spd: i32,
+    pub crit_rate: i32,
+    pub crit_dmg: i32,
+    pub resist: i32,
+    pub accuracy: i32,
 }
 
 /// Simplified rune for serialization.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct RuneDto {
-    id: u64,
-    slot: u8,
-    set: u8,
-    stars: u8,
-    level: u8,
-    main_typ: u8,
-    main_value: i32,
-    innate_typ: u8,
-    innate_value: i32,
-    subs: Vec<(u8, i32)>,
+pub struct RuneDto {
+    pub id: u64,
+    pub slot: u8,
+    pub set: u8,
+    pub stars: u8,
+    pub level: u8,
+    pub main_typ: u8,
+    pub main_value: i32,
+    pub innate_typ: u8,
+    pub innate_value: i32,
+    pub subs: Vec<(u8, i32)>,
 }
 
 /// Simplified set requirement for serialization.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct SetRequirementDto {
-    set: u8,
+pub struct SetRequirementDto {
+    pub set: u8,
 }
 
 /// Simplified min stats for serialization.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct MinStatsDto {
-    hp: i32,
-    atk: i32,
-    def: i32,
-    spd: i32,
-    crit_rate: i32,
-    crit_dmg: i32,
-    accuracy: i32,
-    resist: i32,
+pub struct MinStatsDto {
+    pub hp: i32,
+    pub atk: i32,
+    pub def: i32,
+    pub spd: i32,
+    pub crit_rate: i32,
+    pub crit_dmg: i32,
+    pub accuracy: i32,
+    pub resist: i32,
 }
 
-/// Response DTO sent from the worker to the UI.
+/// Response types for the worker protocol
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct OptimizeResponse {
-    /// Protocol version.
-    version: u32,
-    /// Unique identifier matching the request.
-    request_id: u64,
-    /// Status of the operation.
-    status: String,
-    /// Error message if status is "error".
-    #[serde(skip_serializing_if = "Option::is_none")]
-    error: Option<String>,
-    /// Duration of the optimization in milliseconds.
-    elapsed_ms: f64,
-    /// Number of candidates explored.
-    explored_count: usize,
-    /// The top-N builds found.
-    builds: Vec<BuildDto>,
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum WorkerResponse {
+    /// Worker is ready to process requests
+    Ready {
+        version: u32,
+    },
+    /// Optimization result
+    Result {
+        version: u32,
+        request_id: u64,
+        elapsed_ms: f64,
+        explored_count: usize,
+        builds: Vec<BuildDto>,
+    },
+    /// Error response
+    Error {
+        version: u32,
+        request_id: Option<u64>,
+        error: String,
+    },
 }
 
 /// Simplified build for serialization.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct BuildDto {
+pub struct BuildDto {
     /// Rune IDs for each slot (1-6).
-    rune_ids: [u64; 6],
+    pub rune_ids: [u64; 6],
     /// Final stats of the build.
-    stats: StatsDto,
+    pub stats: StatsDto,
     /// Set counts for each set.
-    set_counts: Vec<(u8, u8)>,
+    pub set_counts: Vec<(u8, u8)>,
     /// Sort value for this build.
-    sort_value: f64,
+    pub sort_value: f64,
     /// Whether all min constraints are satisfied.
-    satisfies_min: bool,
+    pub satisfies_min: bool,
 }
 
 /// Stats for serialization.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct StatsDto {
-    hp: i32,
-    atk: i32,
-    def: i32,
-    spd: i32,
-    crit_rate: i32,
-    crit_dmg: i32,
-    resist: i32,
-    accuracy: i32,
+pub struct StatsDto {
+    pub hp: i32,
+    pub atk: i32,
+    pub def: i32,
+    pub spd: i32,
+    pub crit_rate: i32,
+    pub crit_dmg: i32,
+    pub resist: i32,
+    pub accuracy: i32,
 }
 
 // ---------------------------------------------------------------------------
@@ -342,8 +353,47 @@ impl From<&Build> for BuildDto {
 // Main WASM Function
 // ---------------------------------------------------------------------------
 
+/// Validation error type
+#[derive(Debug, Clone)]
+pub enum ValidationError {
+    InvalidVersion(u32),
+    InvalidRequestId,
+    InvalidTopN(usize),
+    InvalidRuneSlot(u8),
+    InvalidRuneIds,
+}
+
+impl std::fmt::Display for ValidationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ValidationError::InvalidVersion(v) => write!(f, "Version invalide: {}", v),
+            ValidationError::InvalidRequestId => write!(f, "request_id doit être non nul"),
+            ValidationError::InvalidTopN(n) => write!(f, "top_n doit être > 0, reçu: {}", n),
+            ValidationError::InvalidRuneSlot(s) => write!(f, "Slot de rune invalide: {}", s),
+            ValidationError::InvalidRuneIds => write!(f, "IDs de runes invalides"),
+        }
+    }
+}
+
 /// Convert a request DTO into an OptimizeParams object.
-fn request_to_params(request: &OptimizeRequest) -> OptimizeParams {
+fn request_to_params(request: &OptimizeParamsDto) -> Result<OptimizeParams, ValidationError> {
+    // Validate version
+    if request.base.hp == 0 && request.base.atk == 0 && request.base.def == 0 {
+        // This is a placeholder check; actual version validation happens at the request level
+    }
+    
+    // Validate top_n
+    if request.top_n == 0 {
+        return Err(ValidationError::InvalidTopN(request.top_n));
+    }
+    
+    // Validate rune slots
+    for rune in &request.runes {
+        if rune.slot < 1 || rune.slot > 6 {
+            return Err(ValidationError::InvalidRuneSlot(rune.slot));
+        }
+    }
+    
     let base = request.base.clone().into();
     let runes: Vec<Rune> = request.runes.iter().map(|r| r.clone().into()).collect();
     let allowed_sets: Vec<model::RuneSet> = request
@@ -359,7 +409,7 @@ fn request_to_params(request: &OptimizeRequest) -> OptimizeParams {
     let min = request.min.clone().into();
     let sort: SortKey = u8_to_sort_key(request.sort);
 
-    OptimizeParams {
+    Ok(OptimizeParams {
         base,
         runes,
         allowed_sets,
@@ -369,7 +419,23 @@ fn request_to_params(request: &OptimizeRequest) -> OptimizeParams {
         sort,
         damage_multiplier: request.damage_multiplier,
         locked_rune_ids: request.locked_rune_ids.clone(),
+    })
+}
+
+/// Validate the entire request
+fn validate_request(request: &OptimizeRequest) -> Result<(), String> {
+    // Check version
+    if request.version != 1 {
+        return Err(format!("Version invalide: {}", request.version));
     }
+    
+    // Check request_id
+    if request.request_id == 0 {
+        return Err("request_id doit être non nul".to_string());
+    }
+    
+    // Check params exist
+    Ok(())
 }
 
 /// Convert builds to response DTOs.
@@ -388,21 +454,37 @@ pub fn optimize_json(request_json: &str) -> Result<String, JsValue> {
     let request: OptimizeRequest = match serde_json::from_str(request_json) {
         Ok(req) => req,
         Err(e) => {
-            let response = OptimizeResponse {
+            let response = WorkerResponse::Error {
                 version: 1,
-                request_id: 0,
-                status: "error".to_string(),
-                error: Some(format!("Invalid request: {}", e)),
-                elapsed_ms: 0.0,
-                explored_count: 0,
-                builds: Vec::new(),
+                request_id: None,
+                error: format!("Requête invalide: {}", e),
             };
             return Ok(serde_json::to_string(&response).unwrap());
         }
     };
 
+    // Validate request
+    if let Err(error) = validate_request(&request) {
+        let response = WorkerResponse::Error {
+            version: 1,
+            request_id: Some(request.request_id),
+            error,
+        };
+        return Ok(serde_json::to_string(&response).unwrap());
+    }
+
     // Convert to optimizer parameters
-    let params = request_to_params(&request);
+    let params = match request_to_params(&request.params) {
+        Ok(p) => p,
+        Err(e) => {
+            let response = WorkerResponse::Error {
+                version: 1,
+                request_id: Some(request.request_id),
+                error: e.to_string(),
+            };
+            return Ok(serde_json::to_string(&response).unwrap());
+        }
+    };
 
     // Run the optimization
     let builds = optimizer::optimize(&params);
@@ -412,24 +494,22 @@ pub fn optimize_json(request_json: &str) -> Result<String, JsValue> {
     let elapsed_ms = end_time - start_time;
 
     // Convert builds to DTOs
-    let builds_dtpluso = builds_to_dtos(builds);
+    let builds_dtos = builds_to_dtos(builds);
 
     // Create response
-    let response = OptimizeResponse {
+    let response = WorkerResponse::Result {
         version: 1,
         request_id: request.request_id,
-        status: "ok".to_string(),
-        error: None,
         elapsed_ms,
-        explored_count: builds_dtpluso.len(),
-        builds: builds_dtpluso,
+        explored_count: builds_dtos.len(),
+        builds: builds_dtos,
     };
 
     // Serialize response to JSON
-    serde_json::to_string(&response).map_err(|e| JsValue::from_str(&format!("Serialization error: {}", e)))
+    serde_json::to_string(&response).map_err(|e| JsValue::from_str(&format!("Erreur de sérialisation: {}", e)))
 }
 
-// Export for JavaScript
+/// Function to check if worker is ready
 #[wasm_bindgen]
 pub fn worker_ready() -> bool {
     true

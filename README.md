@@ -34,6 +34,28 @@ preuve que les headers sont servis et que `SharedArrayBuffer` sera disponible
 
 En dev rapide sans headers : `trunk serve` (mono-thread, fallback prévu).
 
+## Images de monstres en local (hors-ligne)
+
+Les icônes SWARFARM ne sont plus chargées depuis swarfarm.com à l'exécution :
+
+- [`scripts/update_bestiary.py`](scripts/update_bestiary.py) reconstruit
+  [`crates/data/bestiary.json`](crates/data/bestiary.json) depuis l'API
+  `https://swarfarm.com/api/v2/` (monstres, skills, leader skills, champ
+  `image_filename`) ;
+- [`scripts/download_monster_images.py`](scripts/download_monster_images.py)
+  télécharge chaque image dans [`public/monsters/`](public/monsters/), copié
+  dans `dist/monsters/` par Trunk au build ;
+- l'URL servie est désormais locale : [`/monsters/<image_filename>`](crates/data/src/lib.rs:299)
+  (constante [`MONSTER_ICON_BASE`](crates/data/src/lib.rs:299) dans
+  [`crates/data/src/lib.rs`](crates/data/src/lib.rs)), plus besoin du proxy
+  `/swarfarm-img/` de [`serve.py`](serve.py).
+
+```bash
+python3 scripts/update_bestiary.py            # met à jour bestiary.json
+python3 scripts/download_monster_images.py    # télécharge les images en local
+./build.sh && python3 serve.py                # rebuild + serveur
+```
+
 ## Étape 2 — données (model + data) (livrée)
 
 - [`model`](crates/model) : structs serde fidèles au JSON SWEX (`SwxRune`,

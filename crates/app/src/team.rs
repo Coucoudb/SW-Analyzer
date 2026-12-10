@@ -63,12 +63,8 @@ pub struct OptimizerState {
     pub explored: RwSignal<usize>,
     /// Error message of the last run, if any.
     pub error: RwSignal<Option<String>>,
-    /// True if the last run used the parallel (rayon) pool; false = mono-thread.
-    pub used_parallel: RwSignal<bool>,
     /// Duration of the last run in milliseconds (for display).
     pub elapsed_ms: RwSignal<f64>,
-    /// Number of threads in the worker pool (1 = fallback mono-thread).
-    pub pool_threads: RwSignal<usize>,
 }
 
 impl OptimizerState {
@@ -83,9 +79,7 @@ impl OptimizerState {
             running: RwSignal::new(false),
             explored: RwSignal::new(0),
             error: RwSignal::new(None),
-            used_parallel: RwSignal::new(false),
             elapsed_ms: RwSignal::new(0.0),
-            pool_threads: RwSignal::new(1),
         }
     }
 
@@ -163,8 +157,3 @@ impl OptimizerState {
     }
 }
 
-impl Default for OptimizerState {
-    fn default() -> Self {
-        Self::new()
-    }
-}

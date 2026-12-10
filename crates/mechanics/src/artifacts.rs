@@ -65,13 +65,14 @@ pub fn artifact_bonuses(art: &Artifact) -> StatBonuses {
         }
     }
 
-    // Secondary effects: [id, value, level, ?, ?]
+    // Secondary effects: [id, value, level, ?, ?] — values are f64 (may be
+    // fractional like 0.3 for 0.3%); we round to i32 for stat computation.
     for sec in &art.subs {
         if sec.len() < 2 {
             continue;
         }
-        let id = sec[0];
-        let value = sec[1];
+        let id = sec[0] as i32;
+        let value = sec[1].round() as i32;
         match id {
             201 => b.spd_flat += value,       // SPD flat
             202 => b.def_pct += value,        // DEF %
@@ -128,11 +129,12 @@ fn add_bonuses(dst: &mut StatBonuses, src: &StatBonuses) {
 mod tests {
     use super::*;
 
-    fn make_artifact(kind: u8, main_id: i32, main_val: i32, subs: Vec<Vec<i32>>) -> Artifact {
+    fn make_artifact(kind: u8, main_id: i32, main_val: i32, subs: Vec<Vec<f64>>) -> Artifact {
         Artifact {
             id: 1,
             kind,
             element: 0,
+            style: 0,
             level: 15,
             rank: 5,
             main: vec![main_id, main_val, 15, 0, 0],
@@ -162,9 +164,9 @@ mod tests {
         // From real SWEX: sec_effects [[209, 6, 3, 0, 0], [220, 8, 2, 0, 0], [221, 40, 0, 0, 0]]
         // 209 = ACC +6, 220 = conditional CR (not counted), 221 = ATK flat +40
         let art = make_artifact(2, 102, 100, vec![
-            vec![209, 6, 3, 0, 0],
-            vec![220, 8, 2, 0, 0],
-            vec![221, 40, 0, 0, 0],
+            vec![209.0, 6.0, 3.0, 0.0, 0.0],
+            vec![220.0, 8.0, 2.0, 0.0, 0.0],
+            vec![221.0, 40.0, 0.0, 0.0, 0.0],
         ]);
         let b = artifact_bonuses(&art);
         assert_eq!(b.def_flat, 100); // main
@@ -176,8 +178,8 @@ mod tests {
 
     #[test]
     fn weapon_and_armor_combined() {
-        let weapon = make_artifact(1, 101, 100, vec![vec![206, 7, 1, 0, 0]]); // ATK flat 100, CR+7
-        let armor = make_artifact(2, 100, 1500, vec![vec![201, 4, 1, 0, 0]]); // HP flat 1500, SPD+4
+        let weapon = make_artifact(1, 101, 100, vec![vec![206.0, 7.0, 1.0, 0.0, 0.0]]); // ATK flat 100, CR+7
+        let armor = make_artifact(2, 100, 1500, vec![vec![201.0, 4.0, 1.0, 0.0, 0.0]]); // HP flat 1500, SPD+4
         let total = artifacts_bonuses(Some(&weapon), Some(&armor));
         assert_eq!(total.atk_flat, 100);
         assert_eq!(total.hp_flat, 1500);

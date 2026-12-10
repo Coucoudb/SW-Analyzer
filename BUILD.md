@@ -131,7 +131,51 @@ les headers sont pris en compte.
 
 Solution : lancer `./build.sh` ou `python3 serve.py --build`.
 
-## 5. Récapitulatif — workflow quotidien
+## 5. Données SWARFARM : bestiaire et images de monstres (hors-ligne)
+
+L'application n'a **aucune dépendance runtime** à swarfarm.com :
+
+- [`crates/data/bestiary.json`](crates/data/bestiary.json) est embarqué en
+  compile-time via `include_str!` (3142 monstres, 5418 skills, 260 leader skills) ;
+- les **icônes de monstres** sont téléchargées **une fois pour toutes** en local
+  dans [`public/monsters/`](public/monsters/), copiées dans
+  `dist/monsters/` par Trunk au build, et servies en statique à l'URL
+  `/monsters/<image_filename>`.
+
+### 5.1 Mettre à jour le bestiaire depuis l'API SWARFARM
+
+```bash
+python3 scripts/update_bestiary.py            # réécrit crates/data/bestiary.json
+python3 scripts/update_bestiary.py --dry-run  # interroge l'API sans écrire
+```
+
+Ce script interroge l'API paginée `https://swarfarm.com/api/v2/`
+(`monsters`, `skills`, `leader-skills`) et reconstruit entièrement
+`bestiary.json` (JSON compact), incluant le champ `image_filename` de chaque
+monstre.
+
+### 5.2 Télécharger les images en local
+
+```bash
+python3 scripts/download_monster_images.py            # télécharge dans public/monsters/
+python3 scripts/download_monster_images.py --dry-run  # liste sans télécharger
+python3 scripts/download_monster_images.py --force    # retélécharge tout
+```
+
+Les images déjà présentes ne sont pas retéléchargées (sauf `--force`).
+Téléchargements parallèles (8 par défaut, `--concurrency N`). Les images sont
+git-ignorées (voir [`.gitignore`](.gitignore)) car volumineuses et régénérables.
+
+### 5.3 Workflow complet après une mise à jour SWARFARM
+
+```bash
+python3 scripts/update_bestiary.py            # 1. bestiary.json à jour
+python3 scripts/download_monster_images.py    # 2. nouvelles images en local
+./build.sh                                    # 3. rebuild → dist/monsters/ copié
+python3 serve.py                              # 4. servir
+```
+
+## 6. Récapitulatif — workflow quotidien
 
 ```bash
 cd sw-optimizer
@@ -150,7 +194,7 @@ Alternative sans headers (dev rapide, mono-thread uniquement) : `trunk serve`
 (voir section `[serve]` de [`Trunk.toml`](Trunk.toml)) — **ne pas** l'utiliser pour
 tester le multi-thread WASM, car il n'envoie pas les headers COOP/COEP.
 
-## 6. Dépannage
+## 7. Dépannage
 
 | Symptôme | Cause | Solution |
 |---|---|---|
@@ -164,7 +208,7 @@ tester le multi-thread WASM, car il n'envoie pas les headers COOP/COEP.
 | `crossOriginIsolated === false` | headers absents | vérifier avec `curl -sI ... \| grep -i cross-origin` ; recharger la page (Ctrl+F5). L'app retombe automatiquement en mono-thread (calcul toujours en arrière-plan, UI non bloquée) |
 | calcul bloquant / lent | un seul cœur utilisé | s'assurer que la page est servie avec [`serve.py`](serve.py) (COOP/COEP) pour activer le pool `wasm-bindgen-rayon` ; sinon fallback mono-thread |
 
-## 7. Parallélisme (étape 5)
+## 8. Parallélisme (étape 5)
 
 - Moteur : [`crates/optimizer/src/parallel.rs`](crates/optimizer/src/parallel.rs)
   découpe l'espace de recherche sur les 2 premiers slots (2 × 4), exécute

@@ -8,6 +8,21 @@ use web_sys::{DragEvent, FileReader, HtmlInputElement};
 use crate::state::AppState;
 use model::PlayerBox;
 
+/// Copie un `ArrayBuffer` JS en `Vec<u8>` pour le décodage côté Rust.
+///
+/// `Uint8Array::to_vec()` passe en interne par `Uint8Array.prototype.set.call`
+/// sur une vue de la mémoire linéaire WASM. Dans un build +atomics (mémoire
+/// partagée / SharedArrayBuffer), un `memory.grow` (déclenché par le
+/// `Vec::with_capacity(5+ Mo)`) ne fait jamais passer `byteLength` à 0, donc
+/// le cache `getUint8ArrayMemory0()` du glue wasm-bindgen n'est jamais
+/// rafraîchi → `RangeError: offset is out of bounds`. Le build par défaut est
+/// désormais mono-thread (mémoire définie inline, non partagée) : le grow
+/// détache l'ancien buffer, `byteLength` passe à 0, le cache est recréé et
+/// `to_vec()` est sûr. Voir build.sh (défaut sans +atomics).
+fn array_buffer_to_vec(buf: &js_sys::ArrayBuffer) -> Vec<u8> {
+    js_sys::Uint8Array::new(buf).to_vec()
+}
+
 /// Read the first file of an `<input type=file>` change event and parse it.
 fn handle_input(state: AppState, input: HtmlInputElement) {
     let Some(file) = input.files().and_then(|l| l.get(0)) else {
@@ -39,11 +54,17 @@ fn read_and_parse(state: AppState, file: web_sys::File) {
             state2.set_import_error("Lecture du fichier impossible.".into());
             return;
         };
-        let Some(text) = result.as_string() else {
-            state2.set_import_error("Le fichier n'est pas du texte (UTF-8).".into());
+        // `read_as_array_buffer` gives raw bytes: we decode UTF-8/UTF-16
+        // ourselves in Rust instead of relying on the browser's UTF-8-only
+        // `read_as_text`, which silently mangles non-UTF-8 exports and can
+        // truncate multi-byte characters (e.g. wizard_name "ℬℒ~Coucoudb"),
+        // producing "EOF while parsing a string" from serde_json.
+        let Ok(buf) = result.dyn_into::<js_sys::ArrayBuffer>() else {
+            state2.set_import_error("Le fichier n'a pas pu être lu comme des octets.".into());
             return;
         };
-        match PlayerBox::from_swx_json(&text) {
+        let bytes = array_buffer_to_vec(&buf);
+        match PlayerBox::from_swx_bytes(&bytes) {
             Ok(bx) => {
                 leptos::logging::log!("SWEX importé : {} monstres, {} runes, {} artefacts ({})", bx.monsters.len(), bx.runes.len(), bx.artifacts.len(), name_in_log);
                 // set_box() switches screen to Profil. Wrap it in
@@ -90,7 +111,9 @@ fn read_and_parse(state: AppState, file: web_sys::File) {
     reader.set_onerror(Some(onerror.as_ref().unchecked_ref()));
     onerror.forget();
 
-    if reader.read_as_text(&file).is_err() {
+    // Read raw bytes (NOT read_as_text): we handle the encoding in Rust so
+    // UTF-16 exports and raw control chars in strings survive intact.
+    if reader.read_as_array_buffer(&file).is_err() {
         state.set_import_error(format!("Impossible de lire {name}."));
     }
 }
