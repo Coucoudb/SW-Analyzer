@@ -80,7 +80,7 @@ pub fn artifact_sub_effect_label(id: i32) -> &'static str {
         304 => "Dgts infligés aux Tén.",
         305 => "Dgts reçus du Feu",
         306 => "Dgts reçus de l'Eau",
-        307 => "",
+        307 => "Dgts reçus du Vent",
         308 => "Dgts reçu de Lum.",
         309 => "Dgts reçu de Tén.",
         400 => "Dgts Crit [S1]",
