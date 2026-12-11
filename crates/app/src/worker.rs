@@ -15,8 +15,8 @@ use leptos::prelude::{Get, Set};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use wasm_bindgen::{JsCast, prelude::*};
-use web_sys::{MessageEvent, Worker, console};
+use wasm_bindgen::{prelude::*, JsCast};
+use web_sys::{console, MessageEvent, Worker};
 
 use serde::{Deserialize, Serialize};
 use serde_wasm_bindgen::{from_value, to_value};
@@ -49,10 +49,17 @@ struct BuildRuneDto {
 }
 
 /// Outcome of an optimization run, sent back from the background task.
+#[derive(Clone)]
 pub struct OptResult {
     pub builds: Vec<Build>,
     pub explored_count: usize,
     pub elapsed_ms: f64,
+}
+
+#[derive(Clone)]
+struct CachedOptimization {
+    fingerprint: String,
+    result: OptResult,
 }
 
 // ---------------------------------------------------------------------------
@@ -192,6 +199,8 @@ fn worker_inner() -> Rc<RefCell<WorkerStateInner>> {
             worker_error: None,
             current_request_id: None,
             worker_generation: 0,
+            cache_generation: 0,
+            last_result_cache: None,
         }));
     }
     INNER.with(|inner| inner.clone())
@@ -205,6 +214,16 @@ struct WorkerStateInner {
     worker_error: Option<String>,
     current_request_id: Option<u64>,
     worker_generation: u64,
+    cache_generation: u64,
+    last_result_cache: Option<CachedOptimization>,
+}
+
+/// Evict the last successful result when imported data or team state changes.
+pub fn invalidate_result_cache() {
+    let inner_rc = worker_inner();
+    let mut inner = inner_rc.borrow_mut();
+    inner.cache_generation = inner.cache_generation.wrapping_add(1);
+    inner.last_result_cache = None;
 }
 
 // ---------------------------------------------------------------------------
@@ -285,6 +304,10 @@ fn params_to_dto(params: &OptimizeParams) -> OptimizeRequestDto {
         message_type: "optimize".to_string(),
         params: request_params,
     }
+}
+
+fn params_fingerprint(params: &OptimizeParamsDto) -> Result<String, serde_json::Error> {
+    serde_json::to_string(params)
 }
 
 /// Convert a BuildDto to a Build
@@ -527,11 +550,37 @@ pub fn run_optimization(
     opt: OptimizerState,
     on_done: Arc<dyn Fn(Result<OptResult, String>) + Send + Sync>,
 ) {
-    let (worker, worker_error) = {
+    let mut dto = params_to_dto(&params);
+    let fingerprint = match params_fingerprint(&dto.params) {
+        Ok(fingerprint) => fingerprint,
+        Err(error) => {
+            on_done(Err(format!(
+                "Échec de calcul de l’empreinte des paramètres: {error}"
+            )));
+            return;
+        }
+    };
+
+    let (worker, worker_error, cache_generation, cached_result) = {
         let inner_rc = worker_inner();
         let inner = inner_rc.borrow();
-        (inner.worker.clone(), inner.worker_error.clone())
+        let cached_result = inner
+            .last_result_cache
+            .as_ref()
+            .filter(|entry| entry.fingerprint == fingerprint)
+            .map(|entry| entry.result.clone());
+        (
+            inner.worker.clone(),
+            inner.worker_error.clone(),
+            inner.cache_generation,
+            cached_result,
+        )
     };
+
+    if let Some(result) = cached_result {
+        on_done(Ok(result));
+        return;
+    }
 
     if let Some(error) = worker_error {
         opt.status.set(OptimizationStatus::Failed);
@@ -557,25 +606,42 @@ pub fn run_optimization(
         return;
     }
 
+    let user_callback = Arc::clone(&on_done);
+    let cached_fingerprint = fingerprint;
+    let cache_callback: Arc<dyn Fn(Result<OptResult, String>) + Send + Sync> =
+        Arc::new(move |result| {
+            if let Ok(value) = &result {
+                let inner_rc = worker_inner();
+                let mut inner = inner_rc.borrow_mut();
+                if inner.cache_generation == cache_generation {
+                    inner.last_result_cache = Some(CachedOptimization {
+                        fingerprint: cached_fingerprint.clone(),
+                        result: value.clone(),
+                    });
+                }
+            }
+            user_callback(result);
+        });
+
     let request_id = {
         let inner_rc = worker_inner();
         let mut inner = inner_rc.borrow_mut();
         let id = inner.request_counter.checked_add(1).unwrap_or(1);
         inner.request_counter = id;
-        inner.pending_callbacks.insert(id, Arc::clone(&on_done));
+        inner
+            .pending_callbacks
+            .insert(id, Arc::clone(&cache_callback));
         inner.current_request_id = Some(id);
         id
     };
 
-    let mut dto = params_to_dto(&params);
     dto.request_id = request_id;
-
     let message = match to_value(&dto) {
         Ok(message) => message,
         Err(error) => {
             fail_request(
                 request_id,
-                &on_done,
+                &cache_callback,
                 format!("Échec de sérialisation de la requête: {error}"),
             );
             return;
@@ -584,7 +650,7 @@ pub fn run_optimization(
     if let Err(error) = worker.post_message(&message) {
         fail_request(
             request_id,
-            &on_done,
+            &cache_callback,
             format!("Échec d'envoi au worker: {error:?}"),
         );
     } else {
@@ -602,4 +668,122 @@ fn fail_request(
     inner.pending_callbacks.remove(&request_id);
     drop(inner);
     callback(Err(error));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use optimizer::{MinStats, SetRequirement};
+
+    fn test_params() -> OptimizeParams {
+        OptimizeParams {
+            base: Stats {
+                hp: 1000,
+                atk: 100,
+                def: 100,
+                spd: 100,
+                crit_rate: 15,
+                crit_dmg: 50,
+                resist: 15,
+                accuracy: 0,
+            },
+            runes: Vec::new(),
+            allowed_sets: Vec::new(),
+            set_requirements: Vec::new(),
+            min: MinStats::default(),
+            top_n: 50,
+            sort: SortKey::Spd,
+            damage_multiplier: 3.8,
+            locked_rune_ids: Vec::new(),
+        }
+    }
+
+    fn test_rune(id: u64) -> model::Rune {
+        model::Rune {
+            id,
+            slot: 1,
+            set: RuneSet::Swift,
+            stars: 6,
+            grade: 6,
+            level: 15,
+            max_level: 15,
+            main: model::Effect { typ: 1, value: 100 },
+            innate: model::Effect { typ: 0, value: 0 },
+            subs: Vec::new(),
+            sell_value: 0,
+            equipped_on: None,
+            ancient: false,
+        }
+    }
+
+    #[test]
+    fn parameter_fingerprint_tracks_result_inputs() {
+        let params = test_params();
+        let fingerprint = params_fingerprint(&params_to_dto(&params).params).unwrap();
+        assert_eq!(
+            fingerprint,
+            params_fingerprint(&params_to_dto(&params).params).unwrap()
+        );
+
+        let mut changed = params.clone();
+        changed.top_n += 1;
+        assert_ne!(
+            fingerprint,
+            params_fingerprint(&params_to_dto(&changed).params).unwrap()
+        );
+
+        let mut changed = params.clone();
+        changed.base.spd += 1;
+        assert_ne!(
+            fingerprint,
+            params_fingerprint(&params_to_dto(&changed).params).unwrap()
+        );
+
+        let mut changed = params.clone();
+        changed.runes.push(test_rune(7));
+        assert_ne!(
+            fingerprint,
+            params_fingerprint(&params_to_dto(&changed).params).unwrap()
+        );
+
+        let mut changed = params.clone();
+        changed.min.spd = 150;
+        changed.set_requirements.push(SetRequirement {
+            set: RuneSet::Swift,
+        });
+        assert_ne!(
+            fingerprint,
+            params_fingerprint(&params_to_dto(&changed).params).unwrap()
+        );
+
+        let mut changed = params.clone();
+        changed.sort = SortKey::Hp;
+        assert_ne!(
+            fingerprint,
+            params_fingerprint(&params_to_dto(&changed).params).unwrap()
+        );
+
+        let mut changed = params;
+        changed.locked_rune_ids.push(42);
+        assert_ne!(
+            fingerprint,
+            params_fingerprint(&params_to_dto(&changed).params).unwrap()
+        );
+    }
+
+    #[test]
+    fn cache_invalidation_clears_the_last_result() {
+        let inner = worker_inner();
+        inner.borrow_mut().last_result_cache = Some(CachedOptimization {
+            fingerprint: "old".to_string(),
+            result: OptResult {
+                builds: Vec::new(),
+                explored_count: 0,
+                elapsed_ms: 0.0,
+            },
+        });
+
+        invalidate_result_cache();
+        assert!(inner.borrow().last_result_cache.is_none());
+    }
 }

@@ -5,7 +5,7 @@ use leptos::prelude::*;
 use model::PlayerBox;
 
 use crate::team::OptimizerState;
-use crate::worker::WorkerPool;
+use crate::worker::{invalidate_result_cache, WorkerPool};
 
 /// Which screen is shown in the main panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -75,6 +75,7 @@ impl AppState {
 
     /// Called once a SWEX JSON text has been read and parsed successfully.
     pub fn set_box(&self, bx: PlayerBox) {
+        invalidate_result_cache();
         self.import_error.set(None);
         self.screen.set(Screen::Profil);
         self.box_.set(Some(bx));

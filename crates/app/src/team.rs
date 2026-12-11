@@ -6,6 +6,8 @@ use leptos::prelude::*;
 use model::RuneSet;
 use optimizer::{Build, MinStats, SortKey};
 
+use crate::worker::invalidate_result_cache;
+
 /// Lifecycle of the active optimizer request and its worker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OptimizationStatus {
@@ -111,6 +113,7 @@ impl OptimizerState {
             master_id,
             locked_build: None,
         });
+        invalidate_result_cache();
         let idx = t.len() - 1;
         self.team.set(t);
         self.active.set(idx);
@@ -124,6 +127,7 @@ impl OptimizerState {
         let mut t = self.team.get();
         if idx < t.len() {
             t.remove(idx);
+            invalidate_result_cache();
         }
         // Recompute locked ids from remaining locked builds.
         let locked: Vec<u64> = t
@@ -155,6 +159,7 @@ impl OptimizerState {
             return false;
         }
         t[active].locked_build = Some(build);
+        invalidate_result_cache();
         let locked: Vec<u64> = t
             .iter()
             .filter_map(|m| m.locked_build.as_ref())
@@ -176,6 +181,7 @@ impl OptimizerState {
     pub fn select_member(&self, idx: usize) {
         let t = self.team.get();
         if idx < t.len() {
+            invalidate_result_cache();
             self.active.set(idx);
             self.results.set(Vec::new());
             self.selected.set(None);
