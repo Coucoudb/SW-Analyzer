@@ -29,13 +29,15 @@ pub fn artifact_main_effect_label(id: i32) -> &'static str {
 /// Indique si l'ID de sous-effet d'artefact représente une valeur en pourcentage.
 /// Basé sur les IDs documentés dans [`mechanics::artifacts`](../../mechanics/src/artifacts.rs).
 pub fn artifact_sub_is_pct(id: i32) -> bool {
-    matches!(id,
+    matches!(
+        id,
         // Stats en %
         202 | 204 | 206 | 208 | 209 | 210
         // Dégâts / conditions en %
         | 214 | 218 | 219 | 220 | 221 | 222 | 223 | 224 | 226
         // Dégâts élémentaires en %
-        | 300..=309
+        | 300
+            ..=309
         // Dégâts crit / récup en %
         | 400 | 401 | 404 | 407
     )
@@ -46,24 +48,24 @@ pub fn artifact_sub_is_pct(id: i32) -> bool {
 /// Source : swcalc.cz "Artifacts" + observations sur exports SWEX réels.
 pub fn artifact_sub_effect_label(id: i32) -> &'static str {
     match id {
-        200 => "",
-        201 => "",
-        202 => "",
+        200 => "ATQ+ prop. PV perdus",
+        201 => "DEF+ prop. PV perdus",
+        202 => "VIT+ prop. PV perdus",
         203 => "",
-        204 => "",
-        205 => "",
+        204 => "Eff. renforcement ATQ",
+        205 => "Eff. renforcement DEF",
         206 => "Effet aug. VIT",
         207 => "",
-        208 => "",
-        209 => "",
-        210 => "",
+        208 => "Dgts contre-attaque",
+        209 => "Dgts d'att. conjointe",
+        210 => "Dgts de bombe",
         211 => "",
-        212 => "",
-        213 => "",
+        212 => "Dgts Coups dévastateurs",
+        213 => "Dgts reçu sous eff. d'inc.",
         214 => "Dgts Crit reçus",
         215 => "Drain de vie",
-        216 => "",
-        217 => "",
+        216 => "PV après résurrection",
+        217 => "Jge ATQ après résurrection",
         218 => "Dgts supp. des PV",
         219 => "Dgts supp. de l'ATQ",
         220 => "Dgts supp. de la DEF",
@@ -88,13 +90,13 @@ pub fn artifact_sub_effect_label(id: i32) -> &'static str {
         402 => "Dgts Crit [S3]",
         403 => "Dgts Crit [S4]",
         404 => "Récup. [S1]",
-        405 => "",
-        406 => "",
-        407 => "Récup. [S3]",
-        408 => "",
-        409 => "",
-        410 => "",
-        411 => "",
+        405 => "Récup. [S2]",
+        406 => "Récup. [S3]",
+        407 => "Précision [S1]",
+        408 => "Précision [S2]",
+        409 => "Précision [S3]",
+        410 => "Dgts Crit [S3/S4]",
+        411 => "Dgts Crit 1re attaque",
         412 => "",
         _ => "Effet d'artefact inconnu",
     }
@@ -117,7 +119,13 @@ pub fn format_artifact_sub(id: i32, value: f64) -> String {
     } else {
         format!("{}", value as i64)
     };
-    format!("#{} = {}{} — {}", id, value_str, if is_pct { "%" } else { "" }, label)
+    format!(
+        "#{} = {}{} — {}",
+        id,
+        value_str,
+        if is_pct { "%" } else { "" },
+        label
+    )
 }
 
 /// Formate l'effet principal d'un artefact : `PV +1500` ou `#xxx = v — …`.
@@ -153,7 +161,7 @@ pub fn relic_effect_label(id: i32) -> &'static str {
         10 => "",
         11 => "",
         12 => "",
-        // Bonus de compétence de relique 
+        // Bonus de compétence de relique
         300 => "",
         301 => "",
         302 => "",
@@ -183,7 +191,13 @@ pub fn format_relic_effect(effect: &[i32]) -> String {
     }
     let label = relic_effect_label(id);
     let is_pct = relic_effect_is_pct(id);
-    format!("#{} = {}{} — {}", id, val, if is_pct { "%" } else { "" }, label)
+    format!(
+        "#{} = {}{} — {}",
+        id,
+        val,
+        if is_pct { "%" } else { "" },
+        label
+    )
 }
 
 // ---------------------------------------------------------------------------
