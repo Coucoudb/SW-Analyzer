@@ -12,7 +12,7 @@ use model::{Artifact, ArtifactStyle, Element};
 use super::effects::{
     artifact_main_effect_label, artifact_sub_effect_label, format_artifact_main, format_artifact_sub,
 };
-use super::helpers::{element_label, monster_name};
+use super::helpers::{InventoryTab, element_label, inventory_tab_bar, monster_name};
 use crate::state::AppState;
 
 /// Liste triée des IDs de sous-effets d'artefact connus (pour le tableau de
@@ -26,38 +26,9 @@ const ARTIFACT_SUB_IDS: &[i32] = &[
 /// Liste triée des IDs d'effet principal d'artefact.
 const ARTIFACT_MAIN_IDS: &[i32] = &[100, 101, 102];
 
-/// Sous-menu de l'écran Artefacts : inventaire ou analyse.
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
-enum ArtifactsSubMenu {
-    #[default]
-    Inventory,
-    Analysis,
-}
-
-impl ArtifactsSubMenu {
-    fn label(self) -> &'static str {
-        match self {
-            ArtifactsSubMenu::Inventory => "Inventaire",
-            ArtifactsSubMenu::Analysis => "Analyse",
-        }
-    }
-
-    fn all() -> &'static [ArtifactsSubMenu] {
-        &[ArtifactsSubMenu::Inventory, ArtifactsSubMenu::Analysis]
-    }
-}
-
-/// Style d'un bouton de sous-menu : mis en évidence s'il est actif.
-fn sub_menu_style(active: bool) -> String {
-    if active {
-        "background:#2b6cb0; color:#fff; border:1px solid #2b6cb0; border-radius:4px; padding:0.25rem 0.7rem; cursor:pointer; font-size:0.85rem;".into()
-    } else {
-        "background:#fff; color:#2b6cb0; border:1px solid #2b6cb0; border-radius:4px; padding:0.25rem 0.7rem; cursor:pointer; font-size:0.85rem;".into()
-    }
-}
-
 /// Catégorie d'artefact : attribut (élémentaire) ou type (fonctionnel).
 #[derive(Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 enum ArtCategory {
     Attribute,
     Type,
@@ -128,6 +99,32 @@ const DAMAGE_DEALT_SUBS: &[(i32, &str)] = &[
     (304, "Tén"),
 ];
 
+/// IDs des sous-effets 400-412 (dégâts crit / récupération par compétence),
+/// avec leur libellé court pour les lignes du tableau par type.
+const TYPE_ANALYSIS_SUBS: &[(i32, &str)] = &[
+    (400, "#400 Dgts Crit S1"),
+    (401, "#401 Dgts Crit S2"),
+    (402, "#402 Dgts Crit S3"),
+    (403, "#403 Dgts Crit S4"),
+    (404, "#404 Récup. S1"),
+    (405, "#405"),
+    (406, "#406"),
+    (407, "#407 Récup. S3"),
+    (408, "#408"),
+    (409, "#409"),
+    (410, "#410"),
+    (411, "#411"),
+    (412, "#412"),
+];
+
+/// Types d'artefact affichés en colonnes : (style_id, libellé).
+const TYPE_ANALYSIS_STYLES: &[(u8, &str)] = &[
+    (1, "Attaque"),
+    (2, "Défense"),
+    (3, "PV"),
+    (4, "Support"),
+];
+
 /// Attributs élémentaires affichés en grosses colonnes : (element_id, libellé).
 const ANALYSIS_ELEMENTS: &[(u8, &str)] = &[
     (1, "Eau"),
@@ -175,6 +172,29 @@ fn top3_for(artifacts: &[Artifact], element: u8, main_id: i32, sub_id: i32) -> [
     out
 }
 
+/// Top 3 des valeurs pour une combinaison (type d'artefact, sous-effet 400-412).
+/// Filtre uniquement sur le `style` (1=Attaque, 2=Défense, 3=PV, 4=Support).
+/// Retourne un tableau de 3 tuples (valeur brute, texte affiché).
+/// `valeur = -1.0` et texte "—" si pas assez d'artefacts.
+fn top3_for_style(artifacts: &[Artifact], style: u8, sub_id: i32) -> [(f64, String); 3] {
+    let mut values: Vec<f64> = artifacts
+        .iter()
+        .filter(|a| a.style == style)
+        .filter_map(|a| {
+            a.subs.iter()
+                .find(|s| s.first().copied().unwrap_or(0.0) as i32 == sub_id)
+                .map(|s| s.get(1).copied().unwrap_or(0.0))
+        })
+        .collect();
+    values.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+    values.truncate(3);
+    let mut out = [(-1.0, "—".to_string()), (-1.0, "—".to_string()), (-1.0, "—".to_string())];
+    for (i, v) in values.iter().enumerate() {
+        out[i] = (*v, fmt_pct(*v));
+    }
+    out
+}
+
 /// Seuil à partir duquel une cellule est colorée en vert pour le tableau
 /// dégâts reçus (21% et plus).
 const GREEN_THRESHOLD_TAKEN: f64 = 21.0;
@@ -190,6 +210,11 @@ fn analysis_cell_style(value: f64, threshold: f64) -> &'static str {
     } else {
         "padding:0.25rem 0.4rem; border-left:1px solid #eee; text-align:center;"
     }
+}
+
+/// Style d'une cellule sans coloration (tableau par type d'artefact).
+fn type_cell_style() -> &'static str {
+    "padding:0.25rem 0.4rem; border-left:1px solid #eee; text-align:center;"
 }
 
 /// Construit le tableau d'analyse (Top 3 par stat principale × attribut × sous-effet).
@@ -277,10 +302,73 @@ fn analysis_table(arts: Vec<Artifact>, subs: &[(i32, &str)], green_threshold: f6
     }
 }
 
+/// Construit le tableau d'analyse par type d'artefact (Attaque/Défense/PV/Support).
+/// Lignes = sous-effets 400-412, colonnes = types, cellules = Top 1/2/3.
+/// Structure : pour chaque sous-effet (13 lignes), on affiche 4 colonnes de type,
+/// chacune contenant 3 sous-cellules (Top 1, Top 2, Top 3).
+fn type_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
+    // Pré-calcul : pour chaque sous-effet (400-412), pour chaque type d'artefact,
+    // les 3 valeurs top (Top 1/2/3).
+    // rows: Vec<(sub_id, sub_label, Vec<[(f64, String); 3]>)>
+    //   index extérieur = sous-effet, intérieur = type d'artefact
+    let rows: Vec<(i32, &'static str, Vec<[(f64, String); 3]>)> = TYPE_ANALYSIS_SUBS
+        .iter()
+        .map(|&(sub_id, sub_label)| {
+            let cells: Vec<[(f64, String); 3]> = TYPE_ANALYSIS_STYLES
+                .iter()
+                .map(|&(style, _)| top3_for_style(&arts, style, sub_id))
+                .collect();
+            (sub_id, sub_label, cells)
+        })
+        .collect();
+
+    view! {
+        <table style="border-collapse:collapse; font-size:0.85rem; margin-top:0.5rem;">
+            <thead>
+                // Ligne 1 : grosses colonnes par type d'artefact (colspan = 3 pour Top 1/2/3)
+                <tr style="text-align:center; border-bottom:2px solid #ccc;">
+                    <th style="padding:0.3rem 0.8rem 0.3rem 0; text-align:left;" rowspan=2>"Sous-effet"</th>
+                    {TYPE_ANALYSIS_STYLES.iter().map(|(_, label)| {
+                        view! {
+                            <th style="padding:0.3rem 0.8rem; border-left:2px solid #ccc; text-align:center; font-weight:bold;" colspan=3>{*label}</th>
+                        }
+                    }).collect_view()}
+                </tr>
+                // Ligne 2 : sous-colonnes Top 1 / Top 2 / Top 3 pour chaque type
+                <tr style="text-align:center; border-bottom:1px solid #ddd;">
+                    {TYPE_ANALYSIS_STYLES.iter().flat_map(|_| {
+                        ["Top 1", "Top 2", "Top 3"].iter().map(|rank| {
+                            view! {
+                                <th style="padding:0.2rem 0.4rem; border-left:1px solid #eee; color:#555; font-size:0.75rem; font-weight:normal;">{*rank}</th>
+                            }
+                        }).collect::<Vec<_>>()
+                    }).collect_view()}
+                </tr>
+            </thead>
+            <tbody>
+            {rows.iter().map(|(_sub_id, sub_label, cells)| {
+                view! {
+                    <tr style="border-bottom:1px solid #eee;">
+                        <td style="padding:0.25rem 0.8rem 0.25rem 0; font-weight:bold; white-space:nowrap;">{*sub_label}</td>
+                        {cells.iter().flat_map(|top3| {
+                            top3.iter().map(|(_val, text)| {
+                                view! {
+                                    <td style=type_cell_style()>{text.clone()}</td>
+                                }
+                            }).collect::<Vec<_>>()
+                        }).collect_view()}
+                    </tr>
+                }
+            }).collect_view()}
+            </tbody>
+        </table>
+    }
+}
+
 #[component]
 pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
     let bx = state.box_;
-    let sub_menu = RwSignal::new(ArtifactsSubMenu::Inventory);
+    let sub_menu = RwSignal::new(InventoryTab::Inventaire);
     // 0 = tous, 1 = attribut, 2 = type
     let filter_category = RwSignal::new(0u8);
     let filter_element = RwSignal::new(0u8);
@@ -291,19 +379,9 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
     view! {
         <section>
             <h2>"Artefacts"</h2>
-            <div style="display:flex; gap:0.5rem; margin-bottom:1rem;">
-                {ArtifactsSubMenu::all().iter().map(|&sm| {
-                    let sm_copy = sm;
-                    view! {
-                        <button
-                            on:click=move |_| sub_menu.set(sm_copy)
-                            style=move || sub_menu_style(sub_menu.get() == sm_copy)
-                        >{sm.label()}</button>
-                    }
-                }).collect_view()}
-            </div>
+            {inventory_tab_bar(sub_menu)}
             {move || match sub_menu.get() {
-                ArtifactsSubMenu::Inventory => view! {
+                InventoryTab::Inventaire => view! {
                     <h3>"Inventaire — artefacts"</h3>
                     <details style="margin-bottom:1rem; font-size:0.85rem; color:#555;">
                         <summary style="cursor:pointer; font-weight:bold;">
@@ -459,7 +537,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                         }.into_any()
                     }}
                 }.into_any(),
-                ArtifactsSubMenu::Analysis => view! {
+                InventoryTab::Analyse => view! {
                     <h3>"Analyse — Top 3 des artefacts (dégâts reçus élémentaires)"</h3>
                     <p style="color:#666; font-size:0.85rem; margin-top:0;">
                         "Pour chaque stat principale (ATK/PV/DÉF) et chaque rang (Top 1/2/3), la valeur du sous-effet dégâts reçus par attribut d'artefact. Cases vertes si ≥ 21%."
@@ -475,6 +553,14 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                     {move || {
                         let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
                         analysis_table(b.artifacts.clone(), DAMAGE_DEALT_SUBS, GREEN_THRESHOLD_DEALT).into_any()
+                    }}
+                    <h3 style="margin-top:2rem;">"Analyse — Top 3 par type d'artefact"</h3>
+                    <p style="color:#666; font-size:0.85rem; margin-top:0;">
+                        "Pour chaque type d'artefact (Attaque, Défense, PV, Support) et chaque sous-effet, les 3 meilleures valeurs (Top 1/2/3)."
+                    </p>
+                    {move || {
+                        let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
+                        type_analysis_table(b.artifacts.clone()).into_any()
                     }}
                 }.into_any(),
             }}

@@ -25,28 +25,38 @@ fn cross_origin_isolated() -> bool {
         .unwrap_or(false)
 }
 
-/// Root component: import screen + navigation + active screen.
+/// Root component: import screen (seul écran visible au premier chargement),
+/// puis navigation + écran actif une fois un export importé.
 #[component]
 fn App() -> impl IntoView {
     let isolated = cross_origin_isolated();
     let state = AppState::new(isolated);
     provide_context(state.clone());
 
-    let header_note = "Calcul dans un worker dédié — interface toujours réactive.".to_string();
-
     view! {
         <main style="font-family: system-ui, sans-serif; max-width: 72rem; margin: 2rem auto; padding: 0 1rem;">
-            <h1>"SW Analyzer Account"</h1>
-            <p style="color:#666; font-size:0.9rem;">
-                "Site pour analyser son compte Summoners War. Aucun serveur, 100% en local."
-                <code>"crossOriginIsolated = "</code>
-                <strong style:color=if isolated { "green" } else { "red" }>
-                    {if isolated { "true" } else { "false" }}
-                </strong>
-                " — " {header_note}
-            </p>
-
-            <ScreenMenu state=state.clone() />
+            {move || {
+                // Sans export chargé : uniquement la page d'import, sans en-tête.
+                if state.box_.get().is_none() {
+                    let st = state.clone();
+                    return view! { <ScreenMenu state=st /> }.into_any();
+                }
+                let header_note = "Calcul dans un worker dédié — interface toujours réactive.".to_string();
+                view! {
+                    <>
+                        <h1>"SW Analyzer Account"</h1>
+                        <p style="color:#666; font-size:0.9rem;">
+                            "Site pour analyser son compte Summoners War. Aucun serveur, 100% en local."
+                            <code>"crossOriginIsolated = "</code>
+                            <strong style:color=if isolated { "green" } else { "red" }>
+                                {if isolated { "true" } else { "false" }}
+                            </strong>
+                            " — " {header_note}
+                        </p>
+                        <ScreenMenu state=state.clone() />
+                    </>
+                }.into_any()
+            }}
         </main>
     }
 }

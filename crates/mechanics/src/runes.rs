@@ -35,6 +35,63 @@ use std::collections::HashMap;
 
 use crate::stats::StatBonuses;
 
+const RUNE_EFFICIENCY_DENOMINATOR: f64 = 2.8;
+
+/// Rune efficiency using the fixed-stat-halved variant.
+///
+/// This variant always counts the main stat as 1 and uses 6★ substat maxima,
+/// regardless of the rune's star rank. Flat HP, ATK, and DEF contribute half.
+/// Grind values are deliberately excluded; use [`rune_efficiency_with_grinds`]
+/// to include them.
+pub fn rune_efficiency(rune: &Rune) -> f64 {
+    let mut total = if rune.main.typ > 0 { 1.0 } else { 0.0 };
+
+    if rune.innate.typ > 0 {
+        total += efficiency_line(rune.innate.typ, rune.innate.value);
+    }
+
+    for sub in &rune.subs {
+        if sub.typ > 0 {
+            total += efficiency_line(sub.typ, sub.value);
+        }
+    }
+
+    total / RUNE_EFFICIENCY_DENOMINATOR * 100.0
+}
+
+/// Rune efficiency using [`rune_efficiency`] as its base and adding each grind.
+pub fn rune_efficiency_with_grinds(rune: &Rune) -> f64 {
+    let grind_total: f64 = rune
+        .subs
+        .iter()
+        .filter(|sub| sub.typ > 0 && sub.grind > 0)
+        .map(|sub| efficiency_line(sub.typ, i32::from(sub.grind)))
+        .sum();
+
+    rune_efficiency(rune) + grind_total / RUNE_EFFICIENCY_DENOMINATOR * 100.0
+}
+
+fn efficiency_line(typ: u8, value: i32) -> f64 {
+    let Some(maximum) = max_six_star_substat(typ) else {
+        return 0.0;
+    };
+    let flat_stat_factor = if matches!(typ, 1 | 3 | 5) { 0.5 } else { 1.0 };
+    value as f64 / maximum * flat_stat_factor
+}
+
+fn max_six_star_substat(typ: u8) -> Option<f64> {
+    match typ {
+        1 => Some(1875.0), // HP
+        2 | 4 | 6 => Some(40.0), // HP%, ATK%, DEF%
+        3 | 5 => Some(100.0), // ATK, DEF
+        8 => Some(30.0), // SPD
+        9 => Some(30.0), // Crit rate
+        10 => Some(35.0), // Crit damage
+        11 | 12 => Some(40.0), // RES, ACC
+        _ => None,
+    }
+}
+
 /// Stat bonuses granted by rune sets.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SetBonus {
@@ -323,5 +380,37 @@ mod tests {
         assert_eq!(rb.stats.crit_rate, 6);
         assert_eq!(rb.stats.crit_dmg, 7);
         assert_eq!(rb.stats.atk_pct, 8);
+    }
+
+    #[test]
+    fn efficiency_uses_fixed_stat_halved_variant() {
+        // PDF variant example: 1 + 12/30 + 20/(100*2) + 9/30 + 14/35.
+        let mut rune = make_rune(2, RuneSet::Swift, 4, 63);
+        rune.stars = 5; // The variant still uses 6★ maxima and a main-stat score of 1.
+        rune.subs = vec![
+            SubEffect { typ: 8, value: 12, innate: 0, grind: 0 },
+            SubEffect { typ: 5, value: 20, innate: 0, grind: 0 },
+            SubEffect { typ: 9, value: 9, innate: 0, grind: 0 },
+            SubEffect { typ: 10, value: 14, innate: 0, grind: 0 },
+        ];
+        assert!((rune_efficiency(&rune) - 78.571_428_571_4).abs() < 1e-8);
+    }
+
+    #[test]
+    fn efficiency_includes_innate_and_grinds_only_in_grinded_value() {
+        let mut rune = make_rune(2, RuneSet::Swift, 4, 63);
+        rune.innate = Effect { typ: 8, value: 6 };
+        rune.subs = vec![
+            SubEffect { typ: 8, value: 12, innate: 0, grind: 4 },
+            SubEffect { typ: 5, value: 20, innate: 0, grind: 10 },
+        ];
+
+        let base = rune_efficiency(&rune);
+        let with_grinds = rune_efficiency_with_grinds(&rune);
+        let expected_grind_gain = (4.0 / 30.0 + 10.0 / 100.0 / 2.0)
+            / RUNE_EFFICIENCY_DENOMINATOR
+            * 100.0;
+        assert!((with_grinds - base - expected_grind_gain).abs() < 1e-10);
+        assert!(base > 0.0);
     }
 }

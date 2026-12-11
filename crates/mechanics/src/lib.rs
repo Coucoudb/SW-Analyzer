@@ -14,6 +14,7 @@
 pub mod artifacts;
 pub mod damage;
 pub mod integration_tests;
+pub mod rune_efficiency;
 pub mod runes;
 pub mod score;
 pub mod speed;
@@ -22,7 +23,12 @@ pub mod stats;
 #[allow(unused_imports)]
 pub use damage::{DamageBreakdown, DamageInput, ElementAdvantage, expected_damage};
 #[allow(unused_imports)]
-pub use runes::{RuneBonuses, SetBonus, compute_set_bonuses};
+pub use rune_efficiency::{RuneEfficiency, compute_rune_efficiency};
+#[allow(unused_imports)]
+pub use runes::{
+    RuneBonuses, SetBonus, compute_set_bonuses, rune_efficiency,
+    rune_efficiency_with_grinds,
+};
 #[allow(unused_imports)]
 pub use score::{MinStat, ScoreWeights, score_build};
 #[allow(unused_imports)]

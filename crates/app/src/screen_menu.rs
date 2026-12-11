@@ -1,10 +1,10 @@
-//! Menu de navigation principal et dispatch de l'écran actif.
+//! Dispatch de l'écran actif.
 //!
-//! [`ScreenMenu`] affiche la barre de navigation (bouton Importer + un bouton
-//! par [`Screen`]) et rend le composant correspondant à l'écran courant.
-//! Toute la logique de navigation entre pages vit ici : ajouter une page
-//! consiste à ajouter une variante dans [`Screen`](crate::state::Screen) et
-//! un bras dans [`ScreenMenu::view_for`].
+//! Tant qu'aucun export SWEX n'est importé, seul l'écran d'import est affiché
+//! (pas de barre de navigation : impossible de naviguer sans données).
+//! Dès qu'un export est chargé ([`AppState::set_box`] bascule vers
+//! [`Screen::Profil`]), la barre de navigation apparaît avec un bouton par
+//! [`Screen`] plus un bouton « Importer » pour recharger un autre fichier.
 
 use leptos::prelude::*;
 
@@ -23,34 +23,39 @@ fn nav_style(active: bool) -> String {
     }
 }
 
-/// Barre de navigation + contenu de l'écran actif.
+/// Écran d'import seul (aucun menu tant qu'aucun JSON n'est chargé), ou barre
+/// de navigation + contenu de l'écran actif.
 #[component]
 pub fn ScreenMenu(state: AppState) -> impl IntoView {
     let nav_state = state.clone();
     view! {
-        <nav style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1.5rem;">
-            <button
-                on:click=move |_| state.screen.set(Screen::Import)
-                style=move || nav_style(state.screen.get() == Screen::Import)
-            >"Importer"</button>
-            // `move ||` closure: tracks `box_` reactively so the buttons
-            // enable as soon as an export is imported.
-            {move || {
-                let loaded = nav_state.box_.get().is_some();
-                Screen::all().iter().map(|&s| {
-                    let st = nav_state.clone();
-                    view! {
+        {move || {
+            if nav_state.box_.get().is_none() {
+                // Aucun export chargé : page d'import plein écran, pas de menu.
+                let st = nav_state.clone();
+                view! { <ImportScreen state=st /> }.into_any()
+            } else {
+                let nav = nav_state.clone();
+                view! {
+                    <nav style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1.5rem;">
                         <button
-                            disabled=move || !loaded
-                            on:click=move |_| st.screen.set(s)
-                            style=move || nav_style(st.screen.get() == s)
-                        >{s.label()}</button>
-                    }
-                }).collect_view()
-            }}
-        </nav>
-
-        {move || state.view_for()}
+                            on:click=move |_| nav.screen.set(Screen::Import)
+                            style=move || nav_style(nav.screen.get() == Screen::Import)
+                        >"Importer"</button>
+                        {Screen::all().iter().map(|&s| {
+                            let st = nav.clone();
+                            view! {
+                                <button
+                                    on:click=move |_| st.screen.set(s)
+                                    style=move || nav_style(st.screen.get() == s)
+                                >{s.label()}</button>
+                            }
+                        }).collect_view()}
+                    </nav>
+                    {move || nav.view_for()}
+                }.into_any()
+            }
+        }}
     }
 }
 
