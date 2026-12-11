@@ -99,23 +99,21 @@ const DAMAGE_DEALT_SUBS: &[(i32, &str)] = &[
     (304, "Tén"),
 ];
 
-/// IDs des sous-effets 400-412 (dégâts crit / récupération par compétence),
-/// avec leur libellé court pour les lignes du tableau par type.
-const TYPE_ANALYSIS_SUBS: &[(i32, &str)] = &[
-    (400, "#400 Dgts Crit S1"),
-    (401, "#401 Dgts Crit S2"),
-    (402, "#402 Dgts Crit S3"),
-    (403, "#403 Dgts Crit S4"),
-    (404, "#404 Récup. S1"),
-    (405, "#405"),
-    (406, "#406"),
-    (407, "#407 Récup. S3"),
-    (408, "#408"),
-    (409, "#409"),
-    (410, "#410"),
-    (411, "#411"),
-    (412, "#412"),
+/// IDs des sous-effets 400-412 (dégâts crit / récupération / précision par compétence)
+/// affichés en lignes dans le tableau d'analyse par type.
+const TYPE_ANALYSIS_SUB_IDS: &[i32] = &[
+    400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412,
 ];
+
+/// Libellé d'un sous-effet pour le tableau d'analyse par type, dérivé de [`artifact_sub_effect_label`].
+fn type_analysis_sub_label(sub_id: i32) -> String {
+    let label = artifact_sub_effect_label(sub_id);
+    if label.is_empty() {
+        format!("#{sub_id}")
+    } else {
+        format!("#{sub_id} {label}")
+    }
+}
 
 /// Types d'artefact affichés en colonnes : (style_id, libellé).
 const TYPE_ANALYSIS_STYLES: &[(u8, &str)] = &[
@@ -311,9 +309,10 @@ fn type_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
     // les 3 valeurs top (Top 1/2/3).
     // rows: Vec<(sub_id, sub_label, Vec<[(f64, String); 3]>)>
     //   index extérieur = sous-effet, intérieur = type d'artefact
-    let rows: Vec<(i32, &'static str, Vec<[(f64, String); 3]>)> = TYPE_ANALYSIS_SUBS
+    let rows: Vec<(i32, String, Vec<[(f64, String); 3]>)> = TYPE_ANALYSIS_SUB_IDS
         .iter()
-        .map(|&(sub_id, sub_label)| {
+        .map(|&sub_id| {
+            let sub_label = type_analysis_sub_label(sub_id);
             let cells: Vec<[(f64, String); 3]> = TYPE_ANALYSIS_STYLES
                 .iter()
                 .map(|&(style, _)| top3_for_style(&arts, style, sub_id))
@@ -347,9 +346,10 @@ fn type_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
             </thead>
             <tbody>
             {rows.iter().map(|(_sub_id, sub_label, cells)| {
+                let sub_label = sub_label.clone();
                 view! {
                     <tr style="border-bottom:1px solid #eee;">
-                        <td style="padding:0.25rem 0.8rem 0.25rem 0; font-weight:bold; white-space:nowrap;">{*sub_label}</td>
+                        <td style="padding:0.25rem 0.8rem 0.25rem 0; font-weight:bold; white-space:nowrap;">{sub_label}</td>
                         {cells.iter().flat_map(|top3| {
                             top3.iter().map(|(_val, text)| {
                                 view! {
