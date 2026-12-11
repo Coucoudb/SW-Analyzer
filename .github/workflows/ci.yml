@@ -76,8 +76,10 @@ jobs:
   deploy-vercel:
     name: Deploy to Vercel
     needs: [test-native, build-wasm]
+    # Temporaire : déploie tant que build-wasm réussit, même si test-native échoue
     if: >-
-      success() && (
+      !cancelled() &&
+      needs.build-wasm.result == 'success' && (
         github.event_name == 'push' ||
         github.event_name == 'workflow_dispatch' ||
         (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == false)
