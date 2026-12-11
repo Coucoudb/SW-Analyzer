@@ -1144,12 +1144,23 @@ mod tests {
     }
 
     #[test]
-    fn from_swx_bytes_roundtrip_real_export() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../Coucoudb_sw (2).json");
-        let bytes = std::fs::read(path).expect("real SWEX file present");
-        let bx = PlayerBox::from_swx_bytes(&bytes).expect("bytes -> box");
-        assert_eq!(bx.monsters.len(), 489);
-        assert_eq!(bx.wizard.wizard_name, "ℬℒ~Coucoudb");
+    fn from_swx_bytes_roundtrip_sample() {
+        let bx_utf8 = PlayerBox::from_swx_bytes(SAMPLE.as_bytes()).expect("utf8 bytes -> box");
+        assert_eq!(bx_utf8.monsters.len(), 1);
+        assert_eq!(bx_utf8.runes.len(), 2);
+
+        let mut with_bom = vec![0xEF, 0xBB, 0xBF];
+        with_bom.extend_from_slice(SAMPLE.as_bytes());
+        let bx_bom = PlayerBox::from_swx_bytes(&with_bom).expect("utf8 bom bytes -> box");
+        assert_eq!(bx_bom.wizard_id, bx_utf8.wizard_id);
+
+        let mut u16le = vec![0xFF, 0xFE];
+        for u in SAMPLE.encode_utf16() {
+            u16le.extend_from_slice(&u.to_le_bytes());
+        }
+        let bx_u16 = PlayerBox::from_swx_bytes(&u16le).expect("utf16le bytes -> box");
+        assert_eq!(bx_u16.monsters.len(), 1);
+        assert_eq!(bx_u16.artifacts.len(), 2);
     }
 
     #[test]
@@ -1164,27 +1175,19 @@ mod tests {
         assert!(StatType::Spd.is_percent() == false);
     }
 
-    /// Parse the real SWEX export shipped at the repo root and check counters.
+    /// Every equipped rune in `SAMPLE` must reference an existing monster and valid slot.
     #[test]
-    fn parses_real_coucoudb_export() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../Coucoudb_sw (2).json");
-        let json = std::fs::read_to_string(path).expect("real SWEX file present");
-        let bx = PlayerBox::from_swx_json(&json).expect("real SWEX parses");
-        assert_eq!(bx.monsters.len(), 489);
-        // 1094 inventory runes + one entry per rune embedded in unit_list.
+    fn sample_equipped_runes_and_slots_valid() {
+        let bx = PlayerBox::from_swx_json(SAMPLE).expect("sample parses");
         let equipped = bx.runes.iter().filter(|r| r.equipped_on.is_some()).count();
-        assert_eq!(bx.runes.len(), 1094 + equipped);
-        assert_eq!(bx.free_runes().count(), 1094);
-        assert!(bx.artifacts.len() >= 951);
-        // Every equipped rune must reference an existing monster.
+        assert_eq!(equipped, 1);
+        assert_eq!(bx.free_runes().count(), 1);
+        assert_eq!(bx.runes.len(), equipped + bx.free_runes().count());
         for r in &bx.runes {
+            assert!((1..=6).contains(&r.slot));
             if let Some(uid) = r.equipped_on {
                 assert!(bx.monster(uid).is_some(), "rune {} on unknown unit {}", r.id, uid);
             }
-        }
-        // Slots are 1-6 and sets are known.
-        for r in &bx.runes {
-            assert!((1..=6).contains(&r.slot));
         }
     }
 }
