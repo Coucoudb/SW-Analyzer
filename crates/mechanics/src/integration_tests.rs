@@ -1,4 +1,4 @@
-//! Integration tests: validate mechanics against the real SWEX export and
+//! Integration tests: validate mechanics against an embedded SWEX fixture and
 //! the embedded bestiary, using Leah (24914) as the reference monster.
 //!
 //! Reference values come from the in-game display and swcalc.cz formulas:
@@ -7,18 +7,71 @@
 //! - Final stats = base + runes + sets + artifacts (+ leader), with the formulas
 //!   implemented in this crate.
 
-#[cfg(test)]
-
 use crate::artifacts::artifacts_bonuses;
 use crate::runes::RuneBonuses;
 use crate::stats::{BaseStats, LeaderPct, StatBonuses, compute_final_stats};
 use model::{PlayerBox, Rune};
 
-/// Load the real player export shipped at the repo root.
-fn load_real_box() -> PlayerBox {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../Coucoudb_sw (2).json");
-    let json = std::fs::read_to_string(path).expect("real SWEX file present");
-    PlayerBox::from_swx_json(&json).expect("real SWEX parses")
+const SAMPLE_LEAH_BOX: &str = r#"{
+  "command": "HubUserLogin",
+  "ret_code": 0,
+  "wizard_id": 3545835,
+  "tvalue": 1796469140,
+  "unit_list": [
+    {
+      "unit_id": 16909596150,
+      "unit_master_id": 24914,
+      "unit_level": 40,
+      "class": 6,
+      "attribute": 4,
+      "con": 670, "atk": 769, "def": 538, "spd": 120,
+      "critical_rate": 15, "critical_damage": 50, "resist": 15, "accuracy": 0,
+      "skills": [[14804, 5], [14809, 6]],
+      "runes": [
+        {"rune_id": 1, "occupied_type": 1, "occupied_id": 16909596150,
+         "slot_no": 1, "rank": 5, "class": 6, "set_id": 3, "upgrade_limit": 15,
+         "upgrade_curr": 15, "pri_eff": [3, 160], "prefix_eff": [0, 0],
+         "sec_eff": [[8, 25, 0, 5], [9, 12, 0, 0], [4, 20, 0, 5], [10, 14, 0, 0]]},
+        {"rune_id": 2, "occupied_type": 1, "occupied_id": 16909596150,
+         "slot_no": 2, "rank": 5, "class": 6, "set_id": 3, "upgrade_limit": 15,
+         "upgrade_curr": 15, "pri_eff": [8, 42], "prefix_eff": [0, 0],
+         "sec_eff": [[4, 18, 0, 4], [9, 11, 0, 0], [10, 15, 0, 0], [2, 10, 0, 0]]},
+        {"rune_id": 3, "occupied_type": 1, "occupied_id": 16909596150,
+         "slot_no": 3, "rank": 5, "class": 6, "set_id": 3, "upgrade_limit": 15,
+         "upgrade_curr": 15, "pri_eff": [5, 160], "prefix_eff": [0, 0],
+         "sec_eff": [[8, 22, 0, 4], [9, 10, 0, 0], [10, 12, 0, 0], [2, 12, 0, 0]]},
+        {"rune_id": 4, "occupied_type": 1, "occupied_id": 16909596150,
+         "slot_no": 4, "rank": 5, "class": 6, "set_id": 4, "upgrade_limit": 15,
+         "upgrade_curr": 15, "pri_eff": [10, 80], "prefix_eff": [0, 0],
+         "sec_eff": [[8, 20, 0, 4], [9, 12, 0, 0], [4, 15, 0, 4], [2, 10, 0, 0]]},
+        {"rune_id": 5, "occupied_type": 1, "occupied_id": 16909596150,
+         "slot_no": 5, "rank": 5, "class": 6, "set_id": 3, "upgrade_limit": 15,
+         "upgrade_curr": 15, "pri_eff": [1, 2448], "prefix_eff": [0, 0],
+         "sec_eff": [[8, 21, 0, 4], [9, 11, 0, 0], [4, 14, 0, 3], [10, 13, 0, 0]]},
+        {"rune_id": 6, "occupied_type": 1, "occupied_id": 16909596150,
+         "slot_no": 6, "rank": 5, "class": 6, "set_id": 4, "upgrade_limit": 15,
+         "upgrade_curr": 15, "pri_eff": [4, 63], "prefix_eff": [0, 0],
+         "sec_eff": [[8, 19, 0, 4], [9, 10, 0, 0], [10, 14, 0, 0], [2, 12, 0, 0]]}
+      ],
+      "artifacts": [
+        {"rid": 413933125, "occupied_id": 16909596150, "slot": 1, "type": 1,
+         "attribute": 4, "rank": 5, "level": 15,
+         "pri_effect": [101, 100, 15, 0, 0],
+         "sec_effects": [[219, 4, 0, 0, 0]]},
+        {"rid": 413933126, "occupied_id": 16909596150, "slot": 2, "type": 1,
+         "attribute": 4, "rank": 5, "level": 15,
+         "pri_effect": [100, 1500, 15, 0, 0],
+         "sec_effects": [[221, 10, 0, 0, 0]]}
+      ]
+    }
+  ],
+  "runes": [],
+  "artifacts": []
+}"#;
+
+/// Load the self-contained SWEX fixture containing Leah with 6 runes and 2 artifacts.
+fn load_sample_box() -> PlayerBox {
+    PlayerBox::from_swx_json(SAMPLE_LEAH_BOX).expect("sample SWEX parses")
 }
 
 /// Leah (24914) reference: from SWEX export, base stats at level 40 (6★):
@@ -49,7 +102,7 @@ fn leah_base_stats_match_swex() {
 
 #[test]
 fn leah_full_build_stats_calculated() {
-    let bx = load_real_box();
+    let bx = load_sample_box();
     let leah = bx.monsters.iter().find(|m| m.master_id == LEAH_MASTER_ID)
         .expect("Leah in box");
 
@@ -110,31 +163,28 @@ fn leah_full_build_stats_calculated() {
 }
 
 #[test]
-fn all_box_monsters_have_valid_final_stats() {
-    // For every monster in the real box with 6 runes, computing final stats
-    // must not panic and must produce positive HP/ATK/DEF/SPD.
-    let bx = load_real_box();
+fn all_bestiary_monsters_have_valid_final_stats() {
+    // For every monster in the embedded bestiary with valid base stats, applying
+    // a 6-rune build must not panic and must produce positive HP/ATK/DEF/SPD.
+    let bx = load_sample_box();
+    let sample_runes: Vec<&Rune> = bx.runes.iter().take(6).collect();
+    assert_eq!(sample_runes.len(), 6);
+    let rb = RuneBonuses::from_runes(&sample_runes, None);
+    let mut total = StatBonuses::default();
+    rb.merge_into(&mut total);
+
     let mut checked = 0;
-    for m in &bx.monsters {
-        let runes: Vec<&Rune> = bx.runes_of(m.unit_id).collect();
-        if runes.len() != 6 {
+    for entry in data::Bestiary::global().monsters() {
+        if entry.max_lvl_hp == 0 || entry.max_lvl_attack == 0 || entry.max_lvl_defense == 0 || entry.base_speed == 0 {
             continue;
         }
-        let rb = RuneBonuses::from_runes(&runes, None);
-        let mut total = StatBonuses::default();
-        rb.merge_into(&mut total);
-
-        // Use bestiary if available; skip otherwise.
-        let Some(entry) = data::bestiary_entry(m.master_id) else {
-            continue;
-        };
         let base = BaseStats::at_level(
             entry.base_hp, entry.max_lvl_hp,
             entry.base_attack, entry.max_lvl_attack,
             entry.base_defense, entry.max_lvl_defense,
             entry.base_speed,
             entry.base_crit_rate, entry.base_crit_dmg, entry.base_resist, entry.base_accuracy,
-            entry.base_stars, m.stars, m.level,
+            entry.base_stars, 6, 40,
         );
         let stats = compute_final_stats(base, &total, &LeaderPct::default());
         assert!(stats.hp > 0, "{} HP=0", entry.name);
@@ -145,7 +195,5 @@ fn all_box_monsters_have_valid_final_stats() {
         assert!(stats.crit_dmg >= 50);
         checked += 1;
     }
-    // The real export has 489 monsters but only 69 are fully runed (6 runes);
-    // all 489 resolve to the bestiary.
-    assert!(checked >= 60, "checked {} monsters", checked);
+    assert!(checked > 2000, "checked {} monsters", checked);
 }

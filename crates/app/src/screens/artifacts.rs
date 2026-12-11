@@ -99,23 +99,40 @@ const DAMAGE_DEALT_SUBS: &[(i32, &str)] = &[
     (304, "Tén"),
 ];
 
-/// IDs des sous-effets 400-412 (dégâts crit / récupération par compétence),
-/// avec leur libellé court pour les lignes du tableau par type.
-const TYPE_ANALYSIS_SUBS: &[(i32, &str)] = &[
-    (400, "#400 Dgts Crit S1"),
-    (401, "#401 Dgts Crit S2"),
-    (402, "#402 Dgts Crit S3"),
-    (403, "#403 Dgts Crit S4"),
-    (404, "#404 Récup. S1"),
-    (405, "#405"),
-    (406, "#406"),
-    (407, "#407 Récup. S3"),
-    (408, "#408"),
-    (409, "#409"),
-    (410, "#410"),
-    (411, "#411"),
-    (412, "#412"),
+/// Groupes de sous-effets 400-412 (dégâts crit / récupération / précision par compétence)
+/// affichés en lignes dans le tableau d'analyse par type.
+/// `#402` (Dgts Crit [S3]), `#403` (Dgts Crit [S4]) et `#410` (Dgts Crit [S3/S4])
+/// sont fusionnés sur une seule ligne.
+const TYPE_ANALYSIS_SUB_GROUPS: &[&[i32]] = &[
+    &[400],
+    &[401],
+    &[402, 403, 410],
+    &[404],
+    &[405],
+    &[406],
+    &[407],
+    &[408],
+    &[409],
+    &[411],
+    &[412],
 ];
+
+/// Libellé d'une ligne de sous-effet(s) pour le tableau d'analyse par type,
+/// dérivé de [`artifact_sub_effect_label`].
+fn type_analysis_sub_label(sub_ids: &[i32]) -> String {
+    let ids_prefix = sub_ids
+        .iter()
+        .map(|id| format!("#{id}"))
+        .collect::<Vec<_>>()
+        .join("/");
+    let label_id = sub_ids.last().copied().unwrap_or(0);
+    let label = artifact_sub_effect_label(label_id);
+    if label.is_empty() {
+        ids_prefix
+    } else {
+        format!("{ids_prefix} {label}")
+    }
+}
 
 /// Types d'artefact affichés en colonnes : (style_id, libellé).
 const TYPE_ANALYSIS_STYLES: &[(u8, &str)] = &[
@@ -172,18 +189,21 @@ fn top3_for(artifacts: &[Artifact], element: u8, main_id: i32, sub_id: i32) -> [
     out
 }
 
-/// Top 3 des valeurs pour une combinaison (type d'artefact, sous-effet 400-412).
+/// Top 3 des valeurs pour une combinaison (type d'artefact, groupe de sous-effets 400-412).
 /// Filtre uniquement sur le `style` (1=Attaque, 2=Défense, 3=PV, 4=Support).
+/// Si plusieurs IDs du groupe sont présents sur un même artefact, retient la valeur maximale.
 /// Retourne un tableau de 3 tuples (valeur brute, texte affiché).
 /// `valeur = -1.0` et texte "—" si pas assez d'artefacts.
-fn top3_for_style(artifacts: &[Artifact], style: u8, sub_id: i32) -> [(f64, String); 3] {
+fn top3_for_style(artifacts: &[Artifact], style: u8, sub_ids: &[i32]) -> [(f64, String); 3] {
     let mut values: Vec<f64> = artifacts
         .iter()
         .filter(|a| a.style == style)
         .filter_map(|a| {
-            a.subs.iter()
-                .find(|s| s.first().copied().unwrap_or(0.0) as i32 == sub_id)
+            a.subs
+                .iter()
+                .filter(|s| sub_ids.contains(&(s.first().copied().unwrap_or(0.0) as i32)))
                 .map(|s| s.get(1).copied().unwrap_or(0.0))
+                .reduce(f64::max)
         })
         .collect();
     values.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
@@ -303,22 +323,23 @@ fn analysis_table(arts: Vec<Artifact>, subs: &[(i32, &str)], green_threshold: f6
 }
 
 /// Construit le tableau d'analyse par type d'artefact (Attaque/Défense/PV/Support).
-/// Lignes = sous-effets 400-412, colonnes = types, cellules = Top 1/2/3.
-/// Structure : pour chaque sous-effet (13 lignes), on affiche 4 colonnes de type,
+/// Lignes = sous-effets 400-412 (#402/#403/#410 fusionnés), colonnes = types, cellules = Top 1/2/3.
+/// Structure : pour chaque groupe de sous-effets (11 lignes), on affiche 4 colonnes de type,
 /// chacune contenant 3 sous-cellules (Top 1, Top 2, Top 3).
 fn type_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
-    // Pré-calcul : pour chaque sous-effet (400-412), pour chaque type d'artefact,
+    // Pré-calcul : pour chaque groupe de sous-effets (400-412), pour chaque type d'artefact,
     // les 3 valeurs top (Top 1/2/3).
-    // rows: Vec<(sub_id, sub_label, Vec<[(f64, String); 3]>)>
+    // rows: Vec<(sub_label, Vec<[(f64, String); 3]>)>
     //   index extérieur = sous-effet, intérieur = type d'artefact
-    let rows: Vec<(i32, &'static str, Vec<[(f64, String); 3]>)> = TYPE_ANALYSIS_SUBS
+    let rows: Vec<(String, Vec<[(f64, String); 3]>)> = TYPE_ANALYSIS_SUB_GROUPS
         .iter()
-        .map(|&(sub_id, sub_label)| {
+        .map(|&sub_ids| {
+            let sub_label = type_analysis_sub_label(sub_ids);
             let cells: Vec<[(f64, String); 3]> = TYPE_ANALYSIS_STYLES
                 .iter()
-                .map(|&(style, _)| top3_for_style(&arts, style, sub_id))
+                .map(|&(style, _)| top3_for_style(&arts, style, sub_ids))
                 .collect();
-            (sub_id, sub_label, cells)
+            (sub_label, cells)
         })
         .collect();
 
@@ -346,10 +367,11 @@ fn type_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
                 </tr>
             </thead>
             <tbody>
-            {rows.iter().map(|(_sub_id, sub_label, cells)| {
+            {rows.iter().map(|(sub_label, cells)| {
+                let sub_label = sub_label.clone();
                 view! {
                     <tr style="border-bottom:1px solid #eee;">
-                        <td style="padding:0.25rem 0.8rem 0.25rem 0; font-weight:bold; white-space:nowrap;">{*sub_label}</td>
+                        <td style="padding:0.25rem 0.8rem 0.25rem 0; font-weight:bold; white-space:nowrap;">{sub_label}</td>
                         {cells.iter().flat_map(|top3| {
                             top3.iter().map(|(_val, text)| {
                                 view! {
@@ -565,5 +587,54 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                 }.into_any(),
             }}
         </section>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_art(id: u64, style: u8, subs: Vec<Vec<f64>>) -> Artifact {
+        Artifact {
+            id,
+            kind: 2,
+            element: 0,
+            style,
+            level: 15,
+            rank: 4,
+            main: vec![101, 100],
+            subs,
+            locked: false,
+            equipped_on: None,
+        }
+    }
+
+    #[test]
+    fn type_analysis_sub_label_uses_artifact_sub_effect_label() {
+        assert_eq!(type_analysis_sub_label(&[400]), "#400 Dgts Crit [S1]");
+        assert_eq!(
+            type_analysis_sub_label(&[402, 403, 410]),
+            "#402/#403/#410 Dgts Crit [S3/S4]"
+        );
+        assert_eq!(type_analysis_sub_label(&[405]), "#405 Récup. [S2]");
+        assert_eq!(type_analysis_sub_label(&[407]), "#407 Précision [S1]");
+        assert_eq!(type_analysis_sub_label(&[411]), "#411 Dgts Crit 1re attaque");
+        assert_eq!(type_analysis_sub_label(&[412]), "#412");
+    }
+
+    #[test]
+    fn top3_for_style_merges_s3_s4_crit_dmg_ids() {
+        let arts = vec![
+            make_art(1, 1, vec![vec![402.0, 18.0]]),
+            make_art(2, 1, vec![vec![403.0, 22.0]]),
+            make_art(3, 1, vec![vec![410.0, 15.0]]),
+            make_art(4, 1, vec![vec![402.0, 10.0], vec![403.0, 25.0]]),
+            make_art(5, 2, vec![vec![410.0, 30.0]]), // autre type (Défense)
+        ];
+
+        let top3 = top3_for_style(&arts, 1, &[402, 403, 410]);
+        assert_eq!(top3[0], (25.0, "25%".to_string()));
+        assert_eq!(top3[1], (22.0, "22%".to_string()));
+        assert_eq!(top3[2], (18.0, "18%".to_string()));
     }
 }

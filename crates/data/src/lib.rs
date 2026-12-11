@@ -414,26 +414,28 @@ mod tests {
         assert!(mid > fk.base_hp && mid < fk.max_lvl_hp);
     }
 
-    /// Every `unit_master_id` present in the real player export must resolve
-    /// to a bestiary entry (checked against `Coucoudb_sw (2).json`).
+    /// Every `skill_id` referenced by a monster in the embedded bestiary
+    /// must resolve in `Bestiary::skill`.
     #[test]
-    fn all_export_monsters_resolve() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../Coucoudb_sw (2).json");
-        let json = std::fs::read_to_string(path).expect("real SWEX file present");
-        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    fn all_bestiary_monsters_resolve_skills() {
         let b = Bestiary::global();
-        let mut checked = 0;
-        for u in v["unit_list"].as_array().unwrap() {
-            let mid = u["unit_master_id"].as_u64().unwrap() as u32;
-            assert!(b.monster(mid).is_some(), "unit_master_id {} not in bestiary", mid);
-            // Skills referenced by the monster must exist too.
-            for s in u["skills"].as_array().unwrap_or(&vec![]) {
-                let sid = s[0].as_u64().unwrap() as u32;
-                assert!(b.skill(sid).is_some(), "skill {} not in bestiary", sid);
+        let mut checked_monsters = 0;
+        let mut checked_skills = 0;
+        for m in b.monsters() {
+            for &sid in &m.skill_ids {
+                assert!(
+                    b.skill(sid).is_some(),
+                    "skill {} on monster {} ({}) not in bestiary",
+                    sid,
+                    m.master_id,
+                    m.name
+                );
+                checked_skills += 1;
             }
-            checked += 1;
+            checked_monsters += 1;
         }
-        assert!(checked >= 400);
+        assert!(checked_monsters > 3000);
+        assert!(checked_skills > 5000);
     }
 
     #[test]

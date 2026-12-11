@@ -13,7 +13,8 @@
 
 pub mod artifacts;
 pub mod damage;
-pub mod integration_tests;
+#[cfg(test)]
+mod integration_tests;
 pub mod rune_efficiency;
 pub mod runes;
 pub mod score;
