@@ -4,7 +4,20 @@
 
 use leptos::prelude::*;
 use model::RuneSet;
-use optimizer::{Build, MinStats, SetRequirement, SortKey};
+use optimizer::{Build, MinStats, SortKey};
+
+use crate::worker::invalidate_result_cache;
+
+/// Lifecycle of the active optimizer request and its worker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OptimizationStatus {
+    Idle,
+    Starting,
+    Running,
+    Cancelling,
+    Succeeded,
+    Failed,
+}
 
 /// One team member: a monster plus its locked build (once validated).
 #[derive(Debug, Clone)]
@@ -57,8 +70,12 @@ pub struct OptimizerState {
     pub results: RwSignal<Vec<Build>>,
     /// Index of the selected result (for the detail panel), None = none.
     pub selected: RwSignal<Option<usize>>,
-    /// True while a calculation is running.
-    pub running: RwSignal<bool>,
+    /// Current optimizer/worker lifecycle state.
+    pub status: RwSignal<OptimizationStatus>,
+    /// True once the worker has initialized its WASM engine.
+    pub worker_ready: RwSignal<bool>,
+    /// Current result page (50 builds per page).
+    pub results_page: RwSignal<usize>,
     /// Number of leaves explored in the last run.
     pub explored: RwSignal<usize>,
     /// Error message of the last run, if any.
@@ -76,7 +93,9 @@ impl OptimizerState {
             config: RwSignal::new(OptimizerConfig::default()),
             results: RwSignal::new(Vec::new()),
             selected: RwSignal::new(None),
-            running: RwSignal::new(false),
+            status: RwSignal::new(OptimizationStatus::Starting),
+            worker_ready: RwSignal::new(false),
+            results_page: RwSignal::new(0),
             explored: RwSignal::new(0),
             error: RwSignal::new(None),
             elapsed_ms: RwSignal::new(0.0),
@@ -89,12 +108,18 @@ impl OptimizerState {
         if t.len() >= 4 || t.iter().any(|m| m.unit_id == unit_id) {
             return false;
         }
-        t.push(TeamMember { unit_id, master_id, locked_build: None });
+        t.push(TeamMember {
+            unit_id,
+            master_id,
+            locked_build: None,
+        });
+        invalidate_result_cache();
         let idx = t.len() - 1;
         self.team.set(t);
         self.active.set(idx);
         self.results.set(Vec::new());
         self.selected.set(None);
+        self.results_page.set(0);
         true
     }
 
@@ -102,6 +127,7 @@ impl OptimizerState {
         let mut t = self.team.get();
         if idx < t.len() {
             t.remove(idx);
+            invalidate_result_cache();
         }
         // Recompute locked ids from remaining locked builds.
         let locked: Vec<u64> = t
@@ -115,6 +141,7 @@ impl OptimizerState {
         self.team.set(t);
         self.results.set(Vec::new());
         self.selected.set(None);
+        self.results_page.set(0);
     }
 
     /// Lock the currently selected build for the active member and advance
@@ -123,13 +150,16 @@ impl OptimizerState {
         let sel = self.selected.get();
         let Some(sel) = sel else { return false };
         let results = self.results.get();
-        let Some(build) = results.get(sel).cloned() else { return false };
+        let Some(build) = results.get(sel).cloned() else {
+            return false;
+        };
         let mut t = self.team.get();
         let active = self.active.get();
         if active >= t.len() {
             return false;
         }
         t[active].locked_build = Some(build);
+        invalidate_result_cache();
         let locked: Vec<u64> = t
             .iter()
             .filter_map(|m| m.locked_build.as_ref())
@@ -144,16 +174,18 @@ impl OptimizerState {
         }
         self.results.set(Vec::new());
         self.selected.set(None);
+        self.results_page.set(0);
         true
     }
 
     pub fn select_member(&self, idx: usize) {
         let t = self.team.get();
         if idx < t.len() {
+            invalidate_result_cache();
             self.active.set(idx);
             self.results.set(Vec::new());
             self.selected.set(None);
+            self.results_page.set(0);
         }
     }
 }
-

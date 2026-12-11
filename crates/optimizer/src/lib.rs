@@ -12,7 +12,7 @@ mod engine;
 mod parallel;
 
 pub use engine::{
-    Build, BuildRune, MinStats, OptimizeParams, OptimizeProgress, SetRequirement, SortKey,
-    optimize, optimize_with_progress,
+    Build, BuildRune, MinStats, OptimizeOutcome, OptimizeParams, OptimizeProgress, SetRequirement,
+    SortKey, optimize, optimize_with_progress, optimize_with_stats,
 };
 pub use parallel::optimize_parallel;
