@@ -12,7 +12,7 @@ use model::{Artifact, ArtifactStyle, Element};
 use super::effects::{
     artifact_main_effect_label, artifact_sub_effect_label, format_artifact_main, format_artifact_sub,
 };
-use super::helpers::{element_label, monster_name};
+use super::helpers::{InventoryTab, element_label, inventory_tab_bar, monster_name};
 use crate::state::AppState;
 
 /// Liste triée des IDs de sous-effets d'artefact connus (pour le tableau de
@@ -26,38 +26,9 @@ const ARTIFACT_SUB_IDS: &[i32] = &[
 /// Liste triée des IDs d'effet principal d'artefact.
 const ARTIFACT_MAIN_IDS: &[i32] = &[100, 101, 102];
 
-/// Sous-menu de l'écran Artefacts : inventaire ou analyse.
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
-enum ArtifactsSubMenu {
-    #[default]
-    Inventory,
-    Analysis,
-}
-
-impl ArtifactsSubMenu {
-    fn label(self) -> &'static str {
-        match self {
-            ArtifactsSubMenu::Inventory => "Inventaire",
-            ArtifactsSubMenu::Analysis => "Analyse",
-        }
-    }
-
-    fn all() -> &'static [ArtifactsSubMenu] {
-        &[ArtifactsSubMenu::Inventory, ArtifactsSubMenu::Analysis]
-    }
-}
-
-/// Style d'un bouton de sous-menu : mis en évidence s'il est actif.
-fn sub_menu_style(active: bool) -> String {
-    if active {
-        "background:#2b6cb0; color:#fff; border:1px solid #2b6cb0; border-radius:4px; padding:0.25rem 0.7rem; cursor:pointer; font-size:0.85rem;".into()
-    } else {
-        "background:#fff; color:#2b6cb0; border:1px solid #2b6cb0; border-radius:4px; padding:0.25rem 0.7rem; cursor:pointer; font-size:0.85rem;".into()
-    }
-}
-
 /// Catégorie d'artefact : attribut (élémentaire) ou type (fonctionnel).
 #[derive(Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 enum ArtCategory {
     Attribute,
     Type,
@@ -397,7 +368,7 @@ fn type_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
 #[component]
 pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
     let bx = state.box_;
-    let sub_menu = RwSignal::new(ArtifactsSubMenu::Inventory);
+    let sub_menu = RwSignal::new(InventoryTab::Inventaire);
     // 0 = tous, 1 = attribut, 2 = type
     let filter_category = RwSignal::new(0u8);
     let filter_element = RwSignal::new(0u8);
@@ -408,19 +379,9 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
     view! {
         <section>
             <h2>"Artefacts"</h2>
-            <div style="display:flex; gap:0.5rem; margin-bottom:1rem;">
-                {ArtifactsSubMenu::all().iter().map(|&sm| {
-                    let sm_copy = sm;
-                    view! {
-                        <button
-                            on:click=move |_| sub_menu.set(sm_copy)
-                            style=move || sub_menu_style(sub_menu.get() == sm_copy)
-                        >{sm.label()}</button>
-                    }
-                }).collect_view()}
-            </div>
+            {inventory_tab_bar(sub_menu)}
             {move || match sub_menu.get() {
-                ArtifactsSubMenu::Inventory => view! {
+                InventoryTab::Inventaire => view! {
                     <h3>"Inventaire — artefacts"</h3>
                     <details style="margin-bottom:1rem; font-size:0.85rem; color:#555;">
                         <summary style="cursor:pointer; font-weight:bold;">
@@ -576,7 +537,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                         }.into_any()
                     }}
                 }.into_any(),
-                ArtifactsSubMenu::Analysis => view! {
+                InventoryTab::Analyse => view! {
                     <h3>"Analyse — Top 3 des artefacts (dégâts reçus élémentaires)"</h3>
                     <p style="color:#666; font-size:0.85rem; margin-top:0;">
                         "Pour chaque stat principale (ATK/PV/DÉF) et chaque rang (Top 1/2/3), la valeur du sous-effet dégâts reçus par attribut d'artefact. Cases vertes si ≥ 21%."

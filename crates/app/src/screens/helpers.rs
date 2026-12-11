@@ -1,7 +1,56 @@
 //! Fonctions de formatage partagées entre tous les écrans (UI en français,
 //! conformément aux conventions du projet).
 
+use leptos::prelude::*;
 use model::{Element, Monster, RuneSet, StatType};
+
+/// Onglet « Inventaire / Analyse » partagé par les écrans Runes et Artefacts.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum InventoryTab {
+    #[default]
+    Inventaire,
+    Analyse,
+}
+
+impl InventoryTab {
+    pub fn label(self) -> &'static str {
+        match self {
+            InventoryTab::Inventaire => "Inventaire",
+            InventoryTab::Analyse => "Analyse",
+        }
+    }
+
+    pub fn all() -> &'static [InventoryTab] {
+        &[InventoryTab::Inventaire, InventoryTab::Analyse]
+    }
+}
+
+/// Style d'un bouton d'onglet : mis en évidence s'il est actif (même rendu
+/// que dans l'écran Runes : onglets « en onglets » avec bordure basse).
+pub fn tab_style(active: bool) -> &'static str {
+    if active {
+        "background:#2b6cb0; color:#fff; border:1px solid #2b6cb0; border-radius:6px 6px 0 0; padding:0.4rem 1rem; cursor:pointer;"
+    } else {
+        "background:#fff; color:#2b6cb0; border:1px solid #2b6cb0; border-bottom:none; border-radius:6px 6px 0 0; padding:0.4rem 1rem; cursor:pointer;"
+    }
+}
+
+/// Barre d'onglets Inventaire / Analyse, identique sur tous les écrans
+/// d'inventaire (Runes, Artefacts, …).
+pub fn inventory_tab_bar(tab: RwSignal<InventoryTab>) -> impl IntoView {
+    view! {
+        <div style="display:flex; gap:0.25rem; border-bottom:2px solid #2b6cb0; margin-bottom:1rem;">
+            {InventoryTab::all().iter().map(|&t| {
+                view! {
+                    <button style=move || tab_style(tab.get() == t)
+                        on:click=move |_| tab.set(t)>
+                        {t.label()}
+                    </button>
+                }
+            }).collect_view()}
+        </div>
+    }
+}
 
 pub fn element_label(e: Element) -> &'static str {
     match e {

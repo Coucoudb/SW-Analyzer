@@ -14,8 +14,6 @@ pub struct RuneEfficiency {
     pub heroic_max: Option<f64>,
     /// Potential fixed-stat-halved efficiency with legendary grinds.
     pub legendary_max: Option<f64>,
-    /// Alias de `current` (variante fixed-stat-halved avec meules actuelles).
-    pub fixed_stats_half: Option<f64>,
 }
 
 /// Compute rune efficiency variants from SWEX data.
@@ -37,7 +35,6 @@ pub fn compute_rune_efficiency(rune: &Rune) -> RuneEfficiency {
         without_grinds,
         heroic_max,
         legendary_max,
-        fixed_stats_half: current,
     }
 }
 
