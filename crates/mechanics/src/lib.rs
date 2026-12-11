@@ -22,9 +22,13 @@ pub mod stats;
 
 #[allow(unused_imports)]
 pub use damage::{DamageBreakdown, DamageInput, ElementAdvantage, expected_damage};
+#[allow(unused_imports)]
 pub use rune_efficiency::{RuneEfficiency, compute_rune_efficiency};
 #[allow(unused_imports)]
-pub use runes::{RuneBonuses, SetBonus, compute_set_bonuses};
+pub use runes::{
+    RuneBonuses, SetBonus, compute_set_bonuses, rune_efficiency,
+    rune_efficiency_with_grinds,
+};
 #[allow(unused_imports)]
 pub use score::{MinStat, ScoreWeights, score_build};
 #[allow(unused_imports)]

@@ -56,12 +56,9 @@ pub fn set_label(s: RuneSet) -> &'static str {
 
 pub fn stat_label(t: u8) -> &'static str {
     match StatType::from(t) {
-        StatType::HpFlat => "PV",
-        StatType::HpPct => "PV%",
-        StatType::AtkFlat => "ATQ",
-        StatType::AtkPct => "ATQ%",
-        StatType::DefFlat => "DEF",
-        StatType::DefPct => "DEF%",
+        StatType::HpFlat | StatType::HpPct => "PV",
+        StatType::AtkFlat | StatType::AtkPct => "ATQ",
+        StatType::DefFlat | StatType::DefPct => "DEF",
         StatType::Spd => "VIT",
         StatType::CritRate => "TC",
         StatType::CritDmg => "DC",

@@ -92,8 +92,10 @@ Application Leptos CSR (100 % client-side, aucune donnée envoyée) :
     connexion, date d'export) + compteurs de la box ;
   - *Box* : cartes monstres avec nom du bestiaire, élément coloré, étoiles/niveau,
     stats in-game (PV/ATQ/DÉF/VIT/TC/DC/RÉS/PRÉ), filtres élément/étoiles ;
-  - *Runes* : tableau filtrable par slot/set/« libres uniquement », principale et
-    sous-stats lisibles (`+12 VIT`, `+8% ATQ`), propriétaire ;
+  - *Runes* : tableau filtrable par slot/set/« libres uniquement », principale,
+    sous-stats, propriétaire et efficacités. L'efficacité utilise la variante
+    (principale = 1, maxima 6★, stats fixes ÷2) ; les variantes sans/max de meules
+    repartent de cette base ;
   - *Artefacts* : type (arme/armure), élément, niveau, principale, sous-effets ;
   - *Reliques* : extraites de `unit_list[].relics[]` (nouveau [`SwxRelic`](sw-optimizer/crates/model/src/lib.rs)).
 - Build : `./build.sh` (trunk + wasm-opt) → `dist/`, servi par `python3 serve.py`.

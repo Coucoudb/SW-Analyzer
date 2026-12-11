@@ -1,7 +1,4 @@
-//! SWEX-style rune efficiency and common variants.
-//!
-//! Efficiency compares each rune line with five maximum rolls for its star
-//! grade. The main stat is normalized against its +15 six-star value.
+//! Rune efficiency using the fixed-stat-halved variant and its grind variants.
 
 use model::{Rune, StatType};
 
@@ -9,47 +6,38 @@ const PERFECT_RUNE_TOTAL: f64 = 2.8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct RuneEfficiency {
-    /// Standard SWEX efficiency, including the currently applied grinds.
+    /// Fixed-stat-halved variant using the currently applied grinds.
     pub current: Option<f64>,
-    /// Efficiency with grinds removed.
+    /// Fixed-stat-halved variant with grinds removed.
     pub without_grinds: Option<f64>,
-    /// Potential efficiency with heroic grinds (gem potential is not included).
+    /// Potential fixed-stat-halved efficiency with heroic grinds.
     pub heroic_max: Option<f64>,
-    /// Potential efficiency with legendary grinds (gem potential is not included).
+    /// Potential fixed-stat-halved efficiency with legendary grinds.
     pub legendary_max: Option<f64>,
-    /// Variant that counts flat HP/ATK/DEF at half value, using six-star maxima.
+    /// Alias de `current` (variante fixed-stat-halved avec meules actuelles).
     pub fixed_stats_half: Option<f64>,
 }
 
-/// Compute rune efficiency variants from the rune's SWEX data.
+/// Compute rune efficiency variants from SWEX data.
 ///
-/// SWEX stores substat values and grinds separately, so the current value is
-/// their sum. SWEX data does not identify gemmed lines; maximum variants only
-/// account for grind upgrades.
+/// The base variant always scores the main stat as 1, uses six-star substat
+/// maxima, and counts flat HP/ATK/DEF at half value. SWEX stores substat values
+/// and grinds separately, so grind variants add grind values to that base.
+/// Gemmed lines are not identified in SWEX, so maximum variants only model
+/// grind upgrades.
 pub fn compute_rune_efficiency(rune: &Rune) -> RuneEfficiency {
-    let main = main_stat_contribution(rune.main.typ, rune.stars);
-    let current = efficiency(rune, rune.stars, main, SubstatValue::Current);
-    let without_grinds = efficiency(rune, rune.stars, main, SubstatValue::Base);
-    let heroic_max = efficiency(
-        rune,
-        rune.stars,
-        main,
-        SubstatValue::GrindMax(GrindTier::Heroic),
-    );
-    let legendary_max = efficiency(
-        rune,
-        rune.stars,
-        main,
-        SubstatValue::GrindMax(GrindTier::Legendary),
-    );
-    let fixed_stats_half = efficiency(rune, 6, Some(1.0), SubstatValue::CurrentHalfFixed);
+    let main = Some(1.0);
+    let current = efficiency(rune, 6, main, SubstatValue::Current);
+    let without_grinds = efficiency(rune, 6, main, SubstatValue::Base);
+    let heroic_max = efficiency(rune, 6, main, SubstatValue::GrindMax(GrindTier::Heroic));
+    let legendary_max = efficiency(rune, 6, main, SubstatValue::GrindMax(GrindTier::Legendary));
 
     RuneEfficiency {
         current,
         without_grinds,
         heroic_max,
         legendary_max,
-        fixed_stats_half,
+        fixed_stats_half: current,
     }
 }
 
@@ -58,7 +46,6 @@ enum SubstatValue {
     Current,
     Base,
     GrindMax(GrindTier),
-    CurrentHalfFixed,
 }
 
 #[derive(Clone, Copy)]
@@ -104,25 +91,20 @@ fn line_contribution(
     let max = substat_max(typ, stars)? as f64;
     let stat = StatType::from(typ);
     let effective_value = match substat_value {
-        SubstatValue::Current | SubstatValue::CurrentHalfFixed => value + current_grind,
+        SubstatValue::Current => value + current_grind,
         SubstatValue::Base => value,
         SubstatValue::GrindMax(tier) => value + grind_value(typ, tier).max(current_grind),
     };
-    let fixed_stat_weight = if matches!(substat_value, SubstatValue::CurrentHalfFixed)
-        && matches!(
-            stat,
-            StatType::HpFlat | StatType::AtkFlat | StatType::DefFlat
-        ) {
+    let fixed_stat_weight = if matches!(
+        stat,
+        StatType::HpFlat | StatType::AtkFlat | StatType::DefFlat
+    ) {
         0.5
     } else {
         1.0
     };
 
     Some(effective_value as f64 / max * fixed_stat_weight)
-}
-
-fn main_stat_contribution(typ: u8, stars: u8) -> Option<f64> {
-    Some(main_stat_max(typ, stars)? as f64 / main_stat_max(typ, 6)? as f64)
 }
 
 fn substat_max(typ: u8, stars: u8) -> Option<i32> {
@@ -147,30 +129,6 @@ fn substat_max(typ: u8, stars: u8) -> Option<i32> {
         Resist => 9,
         Accuracy => 10,
         Other(_) => return None,
-    };
-    Some(values[index])
-}
-
-fn main_stat_max(typ: u8, stars: u8) -> Option<i32> {
-    use StatType::*;
-    let index = match StatType::from(typ) {
-        HpFlat => 0,
-        HpPct => 1,
-        AtkFlat => 2,
-        AtkPct => 3,
-        DefFlat => 4,
-        DefPct => 5,
-        Spd => 6,
-        CritRate => 7,
-        CritDmg => 8,
-        Resist => 9,
-        Accuracy => 10,
-        Other(_) => return None,
-    };
-    let values = match stars {
-        5 => [2088, 51, 135, 51, 135, 51, 39, 47, 65, 51, 51],
-        6 => [2448, 63, 160, 63, 160, 63, 42, 58, 80, 64, 64],
-        _ => return None,
     };
     Some(values[index])
 }
@@ -244,39 +202,60 @@ mod tests {
     }
 
     #[test]
-    fn matches_pdf_five_star_main_stat_ratio() {
+    fn five_star_rune_uses_the_six_star_variant_baseline() {
         let mut rune = make_rune(5, 4, 51);
         rune.subs = vec![sub(8, 15, 0), sub(9, 12, 0), sub(10, 10, 0), sub(2, 8, 0)];
 
         let efficiency = compute_rune_efficiency(&rune);
-        assert!((efficiency.current.unwrap() - 91.3).abs() < 0.1);
+        assert!((efficiency.current.unwrap() - 85.2).abs() < 0.1);
     }
 
     #[test]
-    fn fixed_stats_half_variant_uses_six_star_maxima() {
+    fn fixed_stats_are_halved_in_the_default_efficiency() {
         let mut rune = make_rune(6, 4, 63);
         rune.subs = vec![sub(8, 12, 0), sub(5, 20, 0), sub(9, 9, 0), sub(10, 14, 0)];
 
         let efficiency = compute_rune_efficiency(&rune);
-        assert!((efficiency.fixed_stats_half.unwrap() - 78.6).abs() < 0.1);
+        assert!((efficiency.current.unwrap() - 78.6).abs() < 0.1);
     }
 
     #[test]
-    fn fixed_stats_half_variant_keeps_main_stat_at_one() {
-        let rune = make_rune(6, 3, 160);
+    fn all_efficiency_variants_start_with_the_same_fixed_stat_base() {
+        let mut rune = make_rune(6, 4, 63);
+        rune.subs = vec![sub(5, 20, 0)];
 
         let efficiency = compute_rune_efficiency(&rune);
-        assert!((efficiency.fixed_stats_half.unwrap() - (100.0 / 2.8)).abs() < 0.001);
+        let expected_base = (1.0 + 20.0 / 100.0 / 2.0) / 2.8 * 100.0;
+        assert!((efficiency.without_grinds.unwrap() - expected_base).abs() < 1e-10);
+        assert_eq!(efficiency.current, efficiency.without_grinds);
+        let heroic_gain = 22.0 / 100.0 / 2.0 / 2.8 * 100.0;
+        let legendary_gain = 30.0 / 100.0 / 2.0 / 2.8 * 100.0;
+        assert!((efficiency.heroic_max.unwrap() - expected_base - heroic_gain).abs() < 1e-10);
+        assert!((efficiency.legendary_max.unwrap() - expected_base - legendary_gain).abs() < 1e-10);
     }
 
     #[test]
-    fn unsupported_star_tables_are_not_guessed() {
+    fn grind_variants_add_grinds_to_the_fixed_stat_base() {
+        let mut rune = make_rune(5, 4, 51);
+        rune.subs = vec![sub(5, 20, 10)];
+
+        let efficiency = compute_rune_efficiency(&rune);
+        let grind_gain = 10.0 / 100.0 / 2.0 / 2.8 * 100.0;
+        assert!(
+            (efficiency.current.unwrap() - efficiency.without_grinds.unwrap() - grind_gain).abs()
+                < 1e-10
+        );
+        assert!(efficiency.heroic_max.unwrap() >= efficiency.current.unwrap());
+        assert!(efficiency.legendary_max.unwrap() >= efficiency.heroic_max.unwrap());
+    }
+
+    #[test]
+    fn unknown_stat_or_rarity_does_not_prevent_variant_calculation() {
         let rune = make_rune(4, 4, 25);
         let efficiency = compute_rune_efficiency(&rune);
-        assert_eq!(efficiency.current, None);
-        assert_eq!(efficiency.without_grinds, None);
-        assert_eq!(efficiency.heroic_max, None);
-        assert_eq!(efficiency.legendary_max, None);
-        assert!(efficiency.fixed_stats_half.is_some());
+        assert_eq!(efficiency.current, Some(100.0 / 2.8));
+        assert_eq!(efficiency.without_grinds, efficiency.current);
+        assert_eq!(efficiency.heroic_max, efficiency.current);
+        assert_eq!(efficiency.legendary_max, efficiency.current);
     }
 }
