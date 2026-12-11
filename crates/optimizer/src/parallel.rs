@@ -13,8 +13,7 @@
 mod imp {
     use rayon::prelude::*;
 
-    use crate::engine::{Engine, HeapEntry, OptimizeParams, SLOT_ORDER};
-    use model::Rune;
+    use crate::engine::{prepare, Engine, HeapEntry, OptimizeParams, SLOT_ORDER};
 
     /// Run the optimization in parallel using rayon.
     ///
@@ -23,13 +22,10 @@ mod imp {
     /// from depth 1 with that rune pre-chosen, collects its own top-N heap,
     /// and the heaps are merged at the end.
     pub fn optimize_parallel(params: &OptimizeParams) -> Vec<crate::Build> {
-        let (runes, by_slot) = prepare(params);
-        if (1..=6).any(|s| by_slot[s].is_empty()) {
+        let Some(prepared) = prepare(params) else {
             return Vec::new();
-        }
-        if !check_feasibility(params, &runes) {
-            return Vec::new();
-        }
+        };
+        let by_slot = &prepared.by_slot;
 
         // First slot in SLOT_ORDER is slot 2. We split on the first TWO
         // depths (slot 2 x slot 4) so each worker gets a distinct pair of
@@ -54,7 +50,7 @@ mod imp {
         let partial_heaps: Vec<Vec<HeapEntry>> = tasks
             .par_iter()
             .map(|&(first_idx, second_idx)| {
-                let mut engine = Engine::new(params, by_slot.clone(), &runes);
+                let mut engine = Engine::new(params, &prepared);
                 engine.run_with_first_two(first_idx, second_idx);
                 engine.into_heap_vec()
             })
@@ -92,54 +88,7 @@ mod imp {
                 .then_with(|| a.rune_ids.cmp(&b.rune_ids))
         });
 
-        crate::engine::entries_to_builds(params, &runes, merged)
-    }
-
-    /// Shared pre-processing: filter locked runes, group by slot, sort.
-    fn prepare(params: &OptimizeParams) -> (Vec<Rune>, [Vec<usize>; 7]) {
-        let locked: std::collections::HashSet<u64> =
-            params.locked_rune_ids.iter().copied().collect();
-        let runes: Vec<Rune> = params
-            .runes
-            .iter()
-            .filter(|r| !locked.contains(&r.id))
-            .cloned()
-            .collect();
-
-        let mut by_slot: [Vec<usize>; 7] = Default::default();
-        for (i, r) in runes.iter().enumerate() {
-            if (1..=6).contains(&r.slot) {
-                by_slot[r.slot as usize].push(i);
-            }
-        }
-        for slot in 1..=6 {
-            by_slot[slot].sort_by(|&a, &b| {
-                let pa: i32 = runes[a].subs.iter().map(|s| s.value).sum();
-                let pb: i32 = runes[b].subs.iter().map(|s| s.value).sum();
-                pb.cmp(&pa)
-            });
-        }
-        (runes, by_slot)
-    }
-
-    fn check_feasibility(params: &OptimizeParams, runes: &[Rune]) -> bool {
-        use crate::engine::required_pieces;
-        let total_reserved: u8 = params
-            .set_requirements
-            .iter()
-            .map(|r| required_pieces(r.set))
-            .sum();
-        if total_reserved > 6 {
-            return false;
-        }
-        for req in &params.set_requirements {
-            let need = required_pieces(req.set);
-            let avail = runes.iter().filter(|r| r.set == req.set).count() as u8;
-            if avail < need {
-                return false;
-            }
-        }
-        true
+        crate::engine::entries_to_builds(params, &prepared.runes, merged)
     }
 }
 
