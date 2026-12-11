@@ -28,27 +28,32 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                 <label>"Slot "
                     <select on:change=move |ev| { filter_slot.set(event_target_value(&ev).parse().unwrap_or(0)); }>
                         <option value="0">"Tous"</option>
-                        <option value="1">"1 (arme)"</option>
+                        <option value="1">"1"</option>
                         <option value="2">"2"</option>
                         <option value="3">"3"</option>
                         <option value="4">"4"</option>
                         <option value="5">"5"</option>
-                        <option value="6">"6 (runes)"</option>
+                        <option value="6">"6"</option>
                     </select>
                 </label>
                 <label>"Set "
                     <select on:change=move |ev| { filter_set.set(event_target_value(&ev).parse().unwrap_or(0)); }>
                         <option value="0">"Tous"</option>
-                        <option value="13">"Violent"</option>
-                        <option value="3">"Vif"</option>
+                        <option value="1">"Énergie"</option>
+                        <option value="2">"Gardien"</option>
+                        <option value="3">"Rapide"</option>
+                        <option value="4">"Lame"</option>
                         <option value="5">"Rage"</option>
+                        <option value="6">"Tous"</option>
+                        <option value="7">"Tous"</option>
+                        <option value="8">"Fatal"</option>
+                        <option value="9">"Tous"</option>
                         <option value="10">"Désespoir"</option>
                         <option value="11">"Vampire"</option>
-                        <option value="8">"Fatal"</option>
+                        <option value="12">"Tous"</option>
+                        <option value="13">"Violent"</option>
+                        <option value="14">"Tous"</option>
                         <option value="15">"Volonté"</option>
-                        <option value="2">"Garde"</option>
-                        <option value="1">"Énergie"</option>
-                        <option value="4">"Lame"</option>
                     </select>
                 </label>
                 <label>
