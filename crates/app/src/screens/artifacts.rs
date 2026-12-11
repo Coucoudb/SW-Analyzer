@@ -567,3 +567,17 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
         </section>
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn type_analysis_sub_label_uses_artifact_sub_effect_label() {
+        assert_eq!(type_analysis_sub_label(400), "#400 Dgts Crit [S1]");
+        assert_eq!(type_analysis_sub_label(405), "#405 Récup. [S2]");
+        assert_eq!(type_analysis_sub_label(407), "#407 Précision [S1]");
+        assert_eq!(type_analysis_sub_label(411), "#411 Dgts Crit 1re attaque");
+        assert_eq!(type_analysis_sub_label(412), "#412");
+    }
+}
