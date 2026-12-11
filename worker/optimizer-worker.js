@@ -10,6 +10,7 @@ function postReady() {
   self.postMessage({
     type: "ready",
     version: 1,
+    request_id: 0,
   });
 }
 
@@ -47,10 +48,8 @@ self.onmessage = async (event) => {
   }
 
   try {
-    const responseJson = optimize_json(JSON.stringify(request.params));
+    const responseJson = optimize_json(JSON.stringify(request));
     const response = JSON.parse(responseJson);
-    response.type = "result";
-    response.request_id = request.request_id;
     self.postMessage(response);
   } catch (error) {
     postError(request.request_id, error);

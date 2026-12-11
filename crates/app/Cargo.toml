@@ -14,11 +14,7 @@ mechanics = { path = "../mechanics" }
 optimizer = { path = "../optimizer" }
 
 # default-features = false + explicit features: we only need CSR. This avoids
-# leptos's unconditional server_fn "browser" feature, which pulls wasm-streams
-# (precompiled without atomics → breaks the --shared-memory multi-thread link).
-# NOTE: DO NOT enable "delegation" or any feature that pulls `tachys` with
-# wasm-bindgen/Closure, as those closures aren't shared-memory-safe between
-# main thread and wasm-bindgen-rayon workers (causes "table index out of bounds").
+# leptos's unconditional server_fn "browser" feature, which pulls wasm-streams.
 leptos = { version = "0.7", default-features = false, features = ["csr"] }
 # Force server_fn without the "browser" feature (leptos enables it via its own
 # dependency; this workspace-level pin with default-features=false drops it).

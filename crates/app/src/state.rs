@@ -54,20 +54,22 @@ pub struct AppState {
     pub screen: RwSignal<Screen>,
     /// Last import error message (if any).
     pub import_error: RwSignal<Option<String>>,
-    /// `crossOriginIsolated` flag (COOP/COEP served or not).
-    pub isolated: bool,
     /// Optimizer session (team, locked runes, last results).
     pub opt: OptimizerState,
+    /// Persistent optimizer worker, initialized once with the application.
+    pub _worker_pool: WorkerPool,
 }
 
 impl AppState {
-    pub fn new(isolated: bool) -> Self {
+    pub fn new() -> Self {
+        let opt = OptimizerState::new();
+        let worker_pool = WorkerPool::new(opt.clone());
         Self {
             box_: RwSignal::new(None),
             screen: RwSignal::new(Screen::Import),
             import_error: RwSignal::new(None),
-            isolated,
-            opt: OptimizerState::new(),
+            opt,
+            _worker_pool: worker_pool,
         }
     }
 
