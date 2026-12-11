@@ -143,6 +143,14 @@ pub struct Build {
     pub satisfies_min: bool,
 }
 
+/// Results and search counters for one optimization run.
+#[derive(Debug, Clone)]
+pub struct OptimizeOutcome {
+    pub builds: Vec<Build>,
+    pub explored_count: usize,
+    pub pruned_count: usize,
+}
+
 /// A required rune-set slot in the build (SET1/SET2/SET3).
 ///
 /// `Some(set)` means at least `pieces_for_bonus(set)` runes of `set` must be
@@ -378,10 +386,15 @@ pub(crate) struct Engine<'a> {
     flat: Flat,
     set_counts: [u8; 26],
     explored: usize,
+    pruned: usize,
 }
 
 impl<'a> Engine<'a> {
-    pub(crate) fn new(params: &'a OptimizeParams, by_slot: [Vec<usize>; 7], runes: &'a [Rune]) -> Self {
+    pub(crate) fn new(
+        params: &'a OptimizeParams,
+        by_slot: [Vec<usize>; 7],
+        runes: &'a [Rune],
+    ) -> Self {
         Engine {
             base: &params.base,
             by_slot,
@@ -397,6 +410,7 @@ impl<'a> Engine<'a> {
             flat: Flat::default(),
             set_counts: [0; 26],
             explored: 0,
+            pruned: 0,
         }
     }
 
@@ -461,9 +475,7 @@ impl<'a> Engine<'a> {
             if r.set != m {
                 return false;
             }
-        } else if !self.allowed.is_empty()
-            && !self.allowed.iter().any(|s| u8::from(*s) == set_u8)
-        {
+        } else if !self.allowed.is_empty() && !self.allowed.iter().any(|s| u8::from(*s) == set_u8) {
             return false;
         }
         if self.chosen[..depth as usize].contains(&idx) {
@@ -535,11 +547,13 @@ impl<'a> Engine<'a> {
             self.explored += 1;
             let stats = final_stats(self.base, &self.flat, &self.set_counts);
             if !satisfies_min(&stats, self.min) {
+                self.pruned += 1;
                 return;
             }
             // Verify all set requirements are met.
             for req in self.reqs {
                 if self.set_counts[u8::from(req.set) as usize] < required_pieces(req.set) {
+                    self.pruned += 1;
                     return;
                 }
             }
@@ -556,16 +570,19 @@ impl<'a> Engine<'a> {
             let worst = self.heap.peek();
             let better = match worst {
                 None => true,
-                Some(w) => {
-                    sv > w.sort_value
-                        || (sv == w.sort_value && rune_ids < w.rune_ids)
-                }
+                Some(w) => sv > w.sort_value || (sv == w.sort_value && rune_ids < w.rune_ids),
             };
             if self.heap.len() < self.top_n {
-                self.heap.push(HeapEntry { sort_value: sv, rune_ids });
+                self.heap.push(HeapEntry {
+                    sort_value: sv,
+                    rune_ids,
+                });
             } else if better {
                 self.heap.pop();
-                self.heap.push(HeapEntry { sort_value: sv, rune_ids });
+                self.heap.push(HeapEntry {
+                    sort_value: sv,
+                    rune_ids,
+                });
             }
             return;
         }
@@ -591,6 +608,7 @@ impl<'a> Engine<'a> {
             // Set constraint for this depth.
             if let Some(m) = mandatory {
                 if rune_set != m {
+                    self.pruned += 1;
                     continue;
                 }
             } else {
@@ -599,12 +617,15 @@ impl<'a> Engine<'a> {
                 // toward its quota (the leaf check `>= required_pieces`
                 // validates the final build, and the reserved positions
                 // guarantee the quota is reachable).
-                if !self.allowed.is_empty() && !self.allowed.iter().any(|s| u8::from(*s) == set_u8) {
+                if !self.allowed.is_empty() && !self.allowed.iter().any(|s| u8::from(*s) == set_u8)
+                {
+                    self.pruned += 1;
                     continue;
                 }
             }
             // Skip if this rune is already chosen (same id can't repeat).
             if self.chosen[..depth as usize].contains(&idx) {
+                self.pruned += 1;
                 continue;
             }
             // Apply.
@@ -634,11 +655,26 @@ impl<'a> Engine<'a> {
 
 /// Run the optimization. Returns the top-N builds sorted by `sort` descending.
 pub fn optimize(params: &OptimizeParams) -> Vec<Build> {
-    optimize_with_progress(params, None)
+    optimize_with_stats(params).builds
 }
 
 /// Same as [`optimize`] but calls `progress(explored_count)` every ~4096 leaves.
-pub fn optimize_with_progress(params: &OptimizeParams, mut progress: Option<&mut OptimizeProgress>) -> Vec<Build> {
+pub fn optimize_with_progress(
+    params: &OptimizeParams,
+    progress: Option<&mut OptimizeProgress>,
+) -> Vec<Build> {
+    optimize_core(params, progress).builds
+}
+
+/// Run the optimization and return real leaf and pruning counters.
+pub fn optimize_with_stats(params: &OptimizeParams) -> OptimizeOutcome {
+    optimize_core(params, None)
+}
+
+fn optimize_core(
+    params: &OptimizeParams,
+    mut progress: Option<&mut OptimizeProgress>,
+) -> OptimizeOutcome {
     // Filter locked runes and group by slot.
     let locked: std::collections::HashSet<u64> = params.locked_rune_ids.iter().copied().collect();
     let runes: Vec<Rune> = params
@@ -666,36 +702,64 @@ pub fn optimize_with_progress(params: &OptimizeParams, mut progress: Option<&mut
 
     // Quick check: each slot must have at least one rune.
     if (1..=6).any(|s| by_slot[s].is_empty()) {
-        return Vec::new();
+        return OptimizeOutcome {
+            builds: Vec::new(),
+            explored_count: 0,
+            pruned_count: 0,
+        };
     }
 
     // Set-requirement feasibility pre-check: total reserved pieces <= 6 and,
     // for each required set, enough runes of that set exist overall AND can
     // be distributed across distinct slots.
-    let total_reserved: u8 = params.set_requirements.iter().map(|r| required_pieces(r.set)).sum();
+    let total_reserved: u8 = params
+        .set_requirements
+        .iter()
+        .map(|r| required_pieces(r.set))
+        .sum();
     if total_reserved > 6 {
-        return Vec::new();
+        return OptimizeOutcome {
+            builds: Vec::new(),
+            explored_count: 0,
+            pruned_count: 0,
+        };
     }
     for req in &params.set_requirements {
         let need = required_pieces(req.set);
         let avail = runes.iter().filter(|r| r.set == req.set).count() as u8;
         if avail < need {
-            return Vec::new();
+            return OptimizeOutcome {
+                builds: Vec::new(),
+                explored_count: 0,
+                pruned_count: 0,
+            };
         }
     }
 
     // Set-requirement feasibility: for each required set, there must be at
     // least `pieces` runes of that set available across all slots (and the
     // total reserved pieces must not exceed 6).
-    let total_reserved: u8 = params.set_requirements.iter().map(|r| required_pieces(r.set)).sum();
+    let total_reserved: u8 = params
+        .set_requirements
+        .iter()
+        .map(|r| required_pieces(r.set))
+        .sum();
     if total_reserved > 6 {
-        return Vec::new();
+        return OptimizeOutcome {
+            builds: Vec::new(),
+            explored_count: 0,
+            pruned_count: 0,
+        };
     }
     for req in &params.set_requirements {
         let need = required_pieces(req.set);
         let avail: u8 = runes.iter().filter(|r| r.set == req.set).count() as u8;
         if avail < need {
-            return Vec::new();
+            return OptimizeOutcome {
+                builds: Vec::new(),
+                explored_count: 0,
+                pruned_count: 0,
+            };
         }
     }
 
@@ -704,6 +768,8 @@ pub fn optimize_with_progress(params: &OptimizeParams, mut progress: Option<&mut
     if let Some(p) = progress.as_deref_mut() {
         p(engine.explored);
     }
+    let explored_count = engine.explored;
+    let pruned_count = engine.pruned;
 
     // Extract heap entries, sort descending by sort_value (ties broken by
     // rune_ids for deterministic output), build full Builds.
@@ -714,7 +780,11 @@ pub fn optimize_with_progress(params: &OptimizeParams, mut progress: Option<&mut
             .unwrap_or(std::cmp::Ordering::Equal)
             .then_with(|| a.rune_ids.cmp(&b.rune_ids))
     });
-    entries_to_builds(params, &runes, entries)
+    OptimizeOutcome {
+        builds: entries_to_builds(params, &runes, entries),
+        explored_count,
+        pruned_count,
+    }
 }
 
 /// Convert sorted heap entries into full [`Build`] objects.
@@ -778,7 +848,14 @@ mod tests {
     use super::*;
     use model::{Effect, SubEffect};
 
-    fn rune(id: u64, slot: u8, set: RuneSet, main_typ: u8, main_val: i32, subs: &[(u8, i32)]) -> Rune {
+    fn rune(
+        id: u64,
+        slot: u8,
+        set: RuneSet,
+        main_typ: u8,
+        main_val: i32,
+        subs: &[(u8, i32)],
+    ) -> Rune {
         Rune {
             id,
             slot,
@@ -787,11 +864,19 @@ mod tests {
             grade: 6,
             level: 15,
             max_level: 15,
-            main: Effect { typ: main_typ, value: main_val },
+            main: Effect {
+                typ: main_typ,
+                value: main_val,
+            },
             innate: Effect { typ: 0, value: 0 },
             subs: subs
                 .iter()
-                .map(|(t, v)| SubEffect { typ: *t, value: *v, innate: 0, grind: 0 })
+                .map(|(t, v)| SubEffect {
+                    typ: *t,
+                    value: *v,
+                    innate: 0,
+                    grind: 0,
+                })
                 .collect(),
             sell_value: 0,
             equipped_on: None,
@@ -800,7 +885,16 @@ mod tests {
     }
 
     fn base() -> Stats {
-        Stats { hp: 10000, atk: 800, def: 500, spd: 100, crit_rate: 15, crit_dmg: 50, resist: 15, accuracy: 0 }
+        Stats {
+            hp: 10000,
+            atk: 800,
+            def: 500,
+            spd: 100,
+            crit_rate: 15,
+            crit_dmg: 50,
+            resist: 15,
+            accuracy: 0,
+        }
     }
 
     /// Small inventory with a known best build: the Swift slot-2 SPD rune
@@ -809,8 +903,8 @@ mod tests {
     fn picks_best_spd_rune() {
         let runes = vec![
             rune(1, 1, RuneSet::Swift, 3, 160, &[]),
-            rune(2, 2, RuneSet::Swift, 8, 42, &[]),  // SPD main
-            rune(3, 2, RuneSet::Swift, 4, 63, &[]),  // ATK% main (worse for SPD)
+            rune(2, 2, RuneSet::Swift, 8, 42, &[]), // SPD main
+            rune(3, 2, RuneSet::Swift, 4, 63, &[]), // ATK% main (worse for SPD)
             rune(4, 3, RuneSet::Swift, 5, 160, &[]),
             rune(5, 4, RuneSet::Blade, 10, 80, &[]),
             rune(6, 5, RuneSet::Swift, 1, 2448, &[]),
@@ -877,7 +971,10 @@ mod tests {
             runes,
             allowed_sets: vec![],
             set_requirements: vec![],
-            min: MinStats { spd: 9999, ..Default::default() }, // impossible
+            min: MinStats {
+                spd: 9999,
+                ..Default::default()
+            }, // impossible
             top_n: 10,
             sort: SortKey::Spd,
             damage_multiplier: 3.8,
@@ -888,11 +985,44 @@ mod tests {
     }
 
     #[test]
+    fn optimize_with_stats_counts_evaluated_and_rejected_leaves() {
+        let runes = vec![
+            rune(1, 1, RuneSet::Swift, 3, 160, &[]),
+            rune(2, 2, RuneSet::Swift, 8, 42, &[]),
+            rune(3, 3, RuneSet::Swift, 5, 160, &[]),
+            rune(4, 4, RuneSet::Blade, 10, 80, &[]),
+            rune(5, 4, RuneSet::Blade, 10, 50, &[]),
+            rune(6, 5, RuneSet::Swift, 1, 2448, &[]),
+            rune(7, 6, RuneSet::Blade, 4, 63, &[]),
+        ];
+        let params = OptimizeParams {
+            base: base(),
+            runes,
+            allowed_sets: vec![],
+            set_requirements: vec![],
+            min: MinStats {
+                spd: 9999,
+                ..Default::default()
+            },
+            top_n: 10,
+            sort: SortKey::Spd,
+            damage_multiplier: 3.8,
+            locked_rune_ids: vec![],
+        };
+
+        let outcome = optimize_with_stats(&params);
+        assert!(outcome.builds.is_empty());
+        assert_eq!(outcome.explored_count, 2);
+        assert_eq!(outcome.pruned_count, 2);
+        assert!(optimize(&params).is_empty());
+    }
+
+    #[test]
     fn set_filter_restricts_search() {
         let runes = vec![
             rune(1, 1, RuneSet::Swift, 3, 160, &[]),
             rune(2, 2, RuneSet::Violent, 8, 42, &[]), // not allowed
-            rune(8, 2, RuneSet::Swift, 8, 30, &[]),  // allowed fallback for slot 2
+            rune(8, 2, RuneSet::Swift, 8, 30, &[]),   // allowed fallback for slot 2
             rune(3, 3, RuneSet::Swift, 5, 160, &[]),
             rune(4, 4, RuneSet::Swift, 10, 80, &[]),
             rune(5, 5, RuneSet::Swift, 1, 2448, &[]),
@@ -943,7 +1073,10 @@ mod tests {
         };
         let builds = optimize(&params);
         assert!(!builds.is_empty());
-        assert_eq!(builds[0].rune_ids[3], 4, "best damage build uses the CD80 rune");
+        assert_eq!(
+            builds[0].rune_ids[3], 4,
+            "best damage build uses the CD80 rune"
+        );
         assert!(builds[0].sort_value >= builds.last().unwrap().sort_value);
     }
 
@@ -961,7 +1094,7 @@ mod tests {
             rune(1, 1, RuneSet::Rage, 3, 160, &[]),
             rune(2, 2, RuneSet::Rage, 8, 42, &[]),
             rune(3, 3, RuneSet::Rage, 5, 160, &[]),
-            rune(4, 4, RuneSet::Rage, 10, 80, &[]),   // CD main
+            rune(4, 4, RuneSet::Rage, 10, 80, &[]), // CD main
             rune(5, 5, RuneSet::Blade, 1, 2448, &[(4, 12)]), // HP + 12% CR sub
             rune(6, 6, RuneSet::Blade, 4, 63, &[]),
             // Alternative for slot 5: a Rage rune with no CR sub.
@@ -982,9 +1115,15 @@ mod tests {
         assert!(!builds.is_empty());
         let b = &builds[0];
         let rage_count = b.runes.iter().filter(|r| r.set == RuneSet::Rage).count();
-        assert!(rage_count >= 4, "must have at least 4 Rage runes, got {rage_count}");
+        assert!(
+            rage_count >= 4,
+            "must have at least 4 Rage runes, got {rage_count}"
+        );
         // The free slots should prefer the Blade rune with the CR sub (id 5).
-        assert_eq!(b.rune_ids[4], 5, "slot 5 should be the Blade rune with CR sub");
+        assert_eq!(
+            b.rune_ids[4], 5,
+            "slot 5 should be the Blade rune with CR sub"
+        );
         // CR = base 15 + Blade 2pc bonus 12 + Blade rune sub 12 = 39? Got 27
         // means the chosen slot-5 rune is the plain Rage (id 7) not Blade (id 5):
         // with 4 Rage runes the Rage 4pc gives +40 CD (not CR), and Blade 2pc
@@ -1009,8 +1148,12 @@ mod tests {
             runes,
             allowed_sets: vec![RuneSet::Swift, RuneSet::Blade],
             set_requirements: vec![
-                SetRequirement { set: RuneSet::Swift },
-                SetRequirement { set: RuneSet::Blade },
+                SetRequirement {
+                    set: RuneSet::Swift,
+                },
+                SetRequirement {
+                    set: RuneSet::Blade,
+                },
             ],
             min: MinStats::default(),
             top_n: 10,
@@ -1053,7 +1196,10 @@ mod tests {
         };
         let builds = optimize(&params);
         assert!(!builds.is_empty());
-        assert_eq!(builds[0].rune_ids[1], 2, "no set req: best SPD rune wins even if Violent");
+        assert_eq!(
+            builds[0].rune_ids[1], 2,
+            "no set req: best SPD rune wins even if Violent"
+        );
     }
 
     /// The parallel path must return the same set of builds as the mono-thread
@@ -1102,7 +1248,10 @@ mod tests {
         }
         // The best score must be identical and use the SPD 42 rune (id 3) in slot 2.
         assert!((mono[0].sort_value - par[0].sort_value).abs() < 1e-9);
-        assert_eq!(par[0].rune_ids[1], 3, "best build uses the SPD 42 rune in slot 2");
+        assert_eq!(
+            par[0].rune_ids[1], 3,
+            "best build uses the SPD 42 rune in slot 2"
+        );
         // Both paths must agree on the best build's rune set.
         assert_eq!(mono[0].rune_ids, par[0].rune_ids, "identical best build");
     }
@@ -1127,7 +1276,9 @@ mod tests {
             base: base(),
             runes,
             allowed_sets: vec![RuneSet::Swift, RuneSet::Blade, RuneSet::Violent],
-            set_requirements: vec![SetRequirement { set: RuneSet::Swift }],
+            set_requirements: vec![SetRequirement {
+                set: RuneSet::Swift,
+            }],
             min: MinStats::default(),
             top_n: 5,
             sort: SortKey::Spd,
@@ -1142,4 +1293,3 @@ mod tests {
         }
     }
 }
-

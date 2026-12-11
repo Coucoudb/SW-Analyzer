@@ -9,7 +9,7 @@
 
 use mechanics::Stats;
 use model::Rune;
-use optimizer::{Build, MinStats, OptimizeParams, SetRequirement, SortKey};
+use optimizer::{Build, BuildRune, MinStats, OptimizeParams, SetRequirement, SortKey};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -24,6 +24,9 @@ pub struct OptimizeRequest {
     pub version: u32,
     /// Unique identifier for this request (to match responses).
     pub request_id: u64,
+    /// Message type identifying optimization requests.
+    #[serde(rename = "type")]
+    pub message_type: String,
     /// Optimization parameters.
     pub params: OptimizeParamsDto,
 }
@@ -103,9 +106,7 @@ pub struct MinStatsDto {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum WorkerResponse {
     /// Worker is ready to process requests
-    Ready {
-        version: u32,
-    },
+    Ready { version: u32, request_id: u64 },
     /// Optimization result
     Result {
         version: u32,
@@ -127,6 +128,8 @@ pub enum WorkerResponse {
 pub struct BuildDto {
     /// Rune IDs for each slot (1-6).
     pub rune_ids: [u64; 6],
+    /// Full rune details in slot order.
+    pub runes: Vec<BuildRuneDto>,
     /// Final stats of the build.
     pub stats: StatsDto,
     /// Set counts for each set.
@@ -135,6 +138,21 @@ pub struct BuildDto {
     pub sort_value: f64,
     /// Whether all min constraints are satisfied.
     pub satisfies_min: bool,
+}
+
+/// Rune details included with each build.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BuildRuneDto {
+    pub id: u64,
+    pub slot: u8,
+    pub set: u8,
+    pub stars: u8,
+    pub level: u8,
+    pub main_typ: u8,
+    pub main_value: i32,
+    pub innate_typ: u8,
+    pub innate_value: i32,
+    pub subs: Vec<(u8, i32)>,
 }
 
 /// Stats for serialization.
@@ -302,7 +320,7 @@ impl From<BuildDto> for Build {
     fn from(dto: BuildDto) -> Self {
         Build {
             rune_ids: dto.rune_ids,
-            runes: Vec::new(), // Will be populated later if needed
+            runes: dto.runes.into_iter().map(BuildRune::from).collect(),
             stats: Stats {
                 hp: dto.stats.hp,
                 atk: dto.stats.atk,
@@ -328,6 +346,7 @@ impl From<&Build> for BuildDto {
     fn from(b: &Build) -> Self {
         BuildDto {
             rune_ids: b.rune_ids,
+            runes: b.runes.iter().map(BuildRuneDto::from).collect(),
             stats: StatsDto {
                 hp: b.stats.hp,
                 atk: b.stats.atk,
@@ -345,6 +364,40 @@ impl From<&Build> for BuildDto {
                 .collect(),
             sort_value: b.sort_value,
             satisfies_min: b.satisfies_min,
+        }
+    }
+}
+
+impl From<BuildRuneDto> for BuildRune {
+    fn from(dto: BuildRuneDto) -> Self {
+        BuildRune {
+            id: dto.id,
+            slot: dto.slot,
+            set: model::RuneSet::from(dto.set),
+            stars: dto.stars,
+            level: dto.level,
+            main_typ: dto.main_typ,
+            main_value: dto.main_value,
+            innate_typ: dto.innate_typ,
+            innate_value: dto.innate_value,
+            subs: dto.subs,
+        }
+    }
+}
+
+impl From<&BuildRune> for BuildRuneDto {
+    fn from(rune: &BuildRune) -> Self {
+        BuildRuneDto {
+            id: rune.id,
+            slot: rune.slot,
+            set: u8::from(rune.set),
+            stars: rune.stars,
+            level: rune.level,
+            main_typ: rune.main_typ,
+            main_value: rune.main_value,
+            innate_typ: rune.innate_typ,
+            innate_value: rune.innate_value,
+            subs: rune.subs.clone(),
         }
     }
 }
@@ -377,23 +430,18 @@ impl std::fmt::Display for ValidationError {
 
 /// Convert a request DTO into an OptimizeParams object.
 fn request_to_params(request: &OptimizeParamsDto) -> Result<OptimizeParams, ValidationError> {
-    // Validate version
-    if request.base.hp == 0 && request.base.atk == 0 && request.base.def == 0 {
-        // This is a placeholder check; actual version validation happens at the request level
-    }
-    
     // Validate top_n
     if request.top_n == 0 {
         return Err(ValidationError::InvalidTopN(request.top_n));
     }
-    
+
     // Validate rune slots
     for rune in &request.runes {
         if rune.slot < 1 || rune.slot > 6 {
             return Err(ValidationError::InvalidRuneSlot(rune.slot));
         }
     }
-    
+
     let base = request.base.clone().into();
     let runes: Vec<Rune> = request.runes.iter().map(|r| r.clone().into()).collect();
     let allowed_sets: Vec<model::RuneSet> = request
@@ -428,13 +476,26 @@ fn validate_request(request: &OptimizeRequest) -> Result<(), String> {
     if request.version != 1 {
         return Err(format!("Version invalide: {}", request.version));
     }
-    
+
     // Check request_id
     if request.request_id == 0 {
         return Err("request_id doit être non nul".to_string());
     }
-    
-    // Check params exist
+    if request.message_type != "optimize" {
+        return Err("Type de requête non pris en charge".to_string());
+    }
+    if request.params.top_n == 0 {
+        return Err(ValidationError::InvalidTopN(request.params.top_n).to_string());
+    }
+    let mut ids = std::collections::HashSet::with_capacity(request.params.runes.len());
+    for rune in &request.params.runes {
+        if !(1..=6).contains(&rune.slot) {
+            return Err(ValidationError::InvalidRuneSlot(rune.slot).to_string());
+        }
+        if !ids.insert(rune.id) {
+            return Err(ValidationError::InvalidRuneIds.to_string());
+        }
+    }
     Ok(())
 }
 
@@ -444,7 +505,7 @@ fn builds_to_dtos(builds: Vec<Build>) -> Vec<BuildDto> {
 }
 
 /// Main WASM function that performs optimization.
-/// Takes a JSON string, returns a JSON string with the result.
+/// Takes a serialized complete request, returns a serialized response.
 #[wasm_bindgen]
 pub fn optimize_json(request_json: &str) -> Result<String, JsValue> {
     // Measure time
@@ -459,7 +520,8 @@ pub fn optimize_json(request_json: &str) -> Result<String, JsValue> {
                 request_id: None,
                 error: format!("Requête invalide: {}", e),
             };
-            return Ok(serde_json::to_string(&response).unwrap());
+            return serde_json::to_string(&response)
+                .map_err(|e| JsValue::from_str(&format!("Erreur de sérialisation: {}", e)));
         }
     };
 
@@ -470,47 +532,204 @@ pub fn optimize_json(request_json: &str) -> Result<String, JsValue> {
             request_id: Some(request.request_id),
             error,
         };
-        return Ok(serde_json::to_string(&response).unwrap());
+        return serde_json::to_string(&response)
+            .map_err(|e| JsValue::from_str(&format!("Erreur de sérialisation: {}", e)));
     }
 
-    // Convert to optimizer parameters
     let params = match request_to_params(&request.params) {
-        Ok(p) => p,
-        Err(e) => {
+        Ok(params) => params,
+        Err(error) => {
             let response = WorkerResponse::Error {
                 version: 1,
                 request_id: Some(request.request_id),
-                error: e.to_string(),
+                error: error.to_string(),
             };
-            return Ok(serde_json::to_string(&response).unwrap());
+            return serde_json::to_string(&response)
+                .map_err(|e| JsValue::from_str(&format!("Erreur de sérialisation: {}", e)));
         }
     };
 
     // Run the optimization
-    let builds = optimizer::optimize(&params);
+    let outcome = optimizer::optimize_with_stats(&params);
 
     // Get elapsed time
     let end_time = js_sys::Date::now();
     let elapsed_ms = end_time - start_time;
 
     // Convert builds to DTOs
-    let builds_dtos = builds_to_dtos(builds);
+    let builds_dtos = builds_to_dtos(outcome.builds);
 
     // Create response
     let response = WorkerResponse::Result {
         version: 1,
         request_id: request.request_id,
         elapsed_ms,
-        explored_count: builds_dtos.len(),
+        explored_count: outcome.explored_count,
         builds: builds_dtos,
     };
 
     // Serialize response to JSON
-    serde_json::to_string(&response).map_err(|e| JsValue::from_str(&format!("Erreur de sérialisation: {}", e)))
+    serde_json::to_string(&response)
+        .map_err(|e| JsValue::from_str(&format!("Erreur de sérialisation: {}", e)))
 }
 
 /// Function to check if worker is ready
 #[wasm_bindgen]
 pub fn worker_ready() -> bool {
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn request_json() -> Value {
+        json!({
+            "version": 1,
+            "type": "optimize",
+            "request_id": 7,
+            "params": {
+                "base": {"hp": 1, "atk": 1, "def": 1, "spd": 1, "crit_rate": 1, "crit_dmg": 1, "resist": 1, "accuracy": 1},
+                "runes": [],
+                "allowed_sets": [],
+                "set_requirements": [],
+                "min": {"hp": 0, "atk": 0, "def": 0, "spd": 0, "crit_rate": 0, "crit_dmg": 0, "accuracy": 0, "resist": 0},
+                "top_n": 5,
+                "sort": 0,
+                "damage_multiplier": 1.0,
+                "locked_rune_ids": []
+            }
+        })
+    }
+
+    fn parse_request(value: &Value) -> OptimizeRequest {
+        serde_json::from_value(value.clone()).expect("valid protocol DTO")
+    }
+
+    #[test]
+    fn request_validation_accepts_version_one_and_nonzero_id() {
+        let request = parse_request(&request_json());
+        assert!(validate_request(&request).is_ok());
+    }
+
+    #[test]
+    fn request_validation_rejects_bad_version_id_and_top_n() {
+        let mut value = request_json();
+        value["version"] = json!(2);
+        assert!(validate_request(&parse_request(&value)).is_err());
+
+        value = request_json();
+        value["request_id"] = json!(0);
+        assert!(validate_request(&parse_request(&value)).is_err());
+
+        value = request_json();
+        value["params"]["top_n"] = json!(0);
+        assert!(validate_request(&parse_request(&value)).is_err());
+    }
+
+    #[test]
+    fn request_validation_rejects_invalid_slots_and_duplicate_ids() {
+        let mut value = request_json();
+        value["params"]["runes"] = json!([{
+            "id": 3, "slot": 7, "set": 1, "stars": 6, "level": 15,
+            "main_typ": 1, "main_value": 1, "innate_typ": 0, "innate_value": 0, "subs": []
+        }]);
+        assert!(validate_request(&parse_request(&value)).is_err());
+
+        value["params"]["runes"] = json!([
+            {"id": 3, "slot": 1, "set": 1, "stars": 6, "level": 15,
+             "main_typ": 1, "main_value": 1, "innate_typ": 0, "innate_value": 0, "subs": []},
+            {"id": 3, "slot": 2, "set": 1, "stars": 6, "level": 15,
+             "main_typ": 1, "main_value": 1, "innate_typ": 0, "innate_value": 0, "subs": []}
+        ]);
+        assert!(validate_request(&parse_request(&value)).is_err());
+    }
+
+    #[test]
+    fn response_variants_serialize_protocol_identity_fields() {
+        let ready = serde_json::to_value(WorkerResponse::Ready {
+            version: 1,
+            request_id: 0,
+        })
+        .unwrap();
+        assert_eq!(ready["version"], 1);
+        assert_eq!(ready["type"], "ready");
+        assert_eq!(ready["request_id"], 0);
+
+        let error = serde_json::to_value(WorkerResponse::Error {
+            version: 1,
+            request_id: Some(9),
+            error: "failed".to_string(),
+        })
+        .unwrap();
+        assert_eq!(error["version"], 1);
+        assert_eq!(error["type"], "error");
+        assert_eq!(error["request_id"], 9);
+
+        let error_without_request = serde_json::to_value(WorkerResponse::Error {
+            version: 1,
+            request_id: None,
+            error: "failed before request".to_string(),
+        })
+        .unwrap();
+        assert_eq!(error_without_request["request_id"], Value::Null);
+
+        let result = serde_json::to_value(WorkerResponse::Result {
+            version: 1,
+            request_id: 9,
+            elapsed_ms: 2.0,
+            explored_count: 12,
+            builds: Vec::new(),
+        })
+        .unwrap();
+        assert_eq!(result["version"], 1);
+        assert_eq!(result["type"], "result");
+        assert_eq!(result["request_id"], 9);
+    }
+
+    #[test]
+    fn build_rune_dto_round_trips_as_structured_data() {
+        let dto = BuildRuneDto {
+            id: 21,
+            slot: 4,
+            set: 3,
+            stars: 6,
+            level: 15,
+            main_typ: 2,
+            main_value: 63,
+            innate_typ: 0,
+            innate_value: 0,
+            subs: vec![(1, 8), (3, 5)],
+        };
+        let encoded = serde_json::to_value(&dto).unwrap();
+        let decoded: BuildRuneDto = serde_json::from_value(encoded.clone()).unwrap();
+        assert_eq!(decoded.id, dto.id);
+        assert_eq!(decoded.slot, dto.slot);
+        assert_eq!(decoded.subs, dto.subs);
+        assert_eq!(encoded["id"], 21);
+        assert_eq!(encoded["slot"], 4);
+        assert_eq!(encoded["subs"], json!([[1, 8], [3, 5]]));
+
+        let build = BuildDto {
+            rune_ids: [0; 6],
+            runes: vec![dto],
+            stats: StatsDto {
+                hp: 0,
+                atk: 0,
+                def: 0,
+                spd: 0,
+                crit_rate: 0,
+                crit_dmg: 0,
+                resist: 0,
+                accuracy: 0,
+            },
+            set_counts: Vec::new(),
+            sort_value: 0.0,
+            satisfies_min: true,
+        };
+        let build_json = serde_json::to_value(&build).unwrap();
+        assert_eq!(build_json["runes"].as_array().unwrap().len(), 1);
+        assert_eq!(build_json["runes"][0]["id"], 21);
+    }
 }
