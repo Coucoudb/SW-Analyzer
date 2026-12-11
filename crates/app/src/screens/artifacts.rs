@@ -554,9 +554,9 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                         let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
                         analysis_table(b.artifacts.clone(), DAMAGE_DEALT_SUBS, GREEN_THRESHOLD_DEALT).into_any()
                     }}
-                    <h3 style="margin-top:2rem;">"Analyse — Top 3 par type d'artefact (sous-effets 400-412)"</h3>
+                    <h3 style="margin-top:2rem;">"Analyse — Top 3 par type d'artefact"</h3>
                     <p style="color:#666; font-size:0.85rem; margin-top:0;">
-                        "Pour chaque type d'artefact (Attaque, Défense, PV, Support) et chaque sous-effet 400-412, les 3 meilleures valeurs (Top 1/2/3)."
+                        "Pour chaque type d'artefact (Attaque, Défense, PV, Support) et chaque sous-effet, les 3 meilleures valeurs (Top 1/2/3)."
                     </p>
                     {move || {
                         let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };

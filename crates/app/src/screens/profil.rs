@@ -2,6 +2,7 @@
 //! Toutes les données viennent du [`model::PlayerBox`] importé.
 
 use leptos::prelude::*;
+use std::collections::HashSet;
 
 use crate::state::AppState;
 
@@ -68,7 +69,7 @@ pub fn ProfilScreen(state: AppState) -> impl IntoView {
                             <p>"Runes : " <strong>{b.runes.len()}</strong>
                                 " (" {b.free_runes().count()} " libres)"</p>
                             <p>"Artefacts : " <strong>{b.artifacts.len()}</strong></p>
-                            <p>"Reliques : " <strong>{b.relics.len()}</strong></p>
+                            <p>"Reliques : " <strong>{b.relics.iter().map(|r| r.id).collect::<HashSet<_>>().len()}</strong></p>
                         </div>
                     </div>
                 }
