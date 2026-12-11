@@ -1,44 +1,116 @@
-# Minimal CI for step 1: native tests, WASM build, wasm-opt.
-name: CI
+name: CI & Deploy (Vercel)
 
 on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
   test-native:
-    name: cargo test (native)
+    name: Tests natifs (Rust)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: dtolnay/rust-toolchain@stable
-      - name: Run engine tests (model, mechanics, optimizer — no web-sys)
-        working-directory: sw-optimizer
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run engine tests (model, mechanics, optimizer)
         run: cargo test --workspace --exclude app
 
+      - name: Check native crates (no web-sys leak)
+        run: cargo check -p model -p data -p mechanics -p optimizer
+
   build-wasm:
-    name: trunk build + wasm-opt (wasm32)
+    name: Build WASM + Worker + Assets
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
-      - uses: jetli/trunk-action@v0.5.0
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Cache wasm-bindgen-cli
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/wasm-bindgen*
+          key: ${{ runner.os }}-wasm-bindgen-${{ hashFiles('Cargo.lock') }}
+
+      - name: Install Trunk
+        uses: jetli/trunk-action@v0.5.0
         with:
           version: latest
-      - uses: actions-rs/cargo@v1
+
+      - name: Install wasm-opt (binaryen)
+        run: sudo apt-get update && sudo apt-get install -y binaryen
+
+      - name: Cache monster images
+        uses: actions/cache@v4
         with:
-          command: install
-          args: wasm-opt --locked
-      - name: Release build
-        working-directory: sw-optimizer
-        run: trunk build --release
-      - name: Engine must compile without the WASM target (no web-sys leak)
-        working-directory: sw-optimizer
-        run: cargo check -p model -p data -p mechanics -p optimizer
-      - uses: actions/upload-artifact@v4
+          path: public/monsters
+          key: monsters-${{ hashFiles('crates/data/bestiary.json') }}
+
+      - name: Download monster images
+        run: python3 scripts/download_monster_images.py
+
+      - name: Build app & optimizer-worker (mono-thread)
+        run: chmod +x build.sh && ./build.sh
+
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v4
         with:
           name: dist
-          path: sw-optimizer/dist
+          path: dist
+          retention-days: 7
+
+  deploy-vercel:
+    name: Deploy to Vercel
+    needs: [test-native, build-wasm]
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork == false
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Pull Vercel environment info
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          else
+            vercel pull --yes --environment=preview --token="$VERCEL_TOKEN"
+          fi
+
+      - name: Prepare Vercel prebuilt output
+        run: |
+          mkdir -p .vercel/output/static
+          cp -r dist/. .vercel/output/static/
+          echo '{"version": 3}' > .vercel/output/config.json
+
+      - name: Deploy prebuilt artifact to Vercel
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+          else
+            vercel deploy --prebuilt --token="$VERCEL_TOKEN"
+          fi
