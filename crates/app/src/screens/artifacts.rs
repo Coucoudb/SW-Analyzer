@@ -131,6 +131,34 @@ const TYPE_ANALYSIS_SUB_GROUPS: &[&[i32]] = &[
     &[221],
 ];
 
+/// Catégories du filtre d'analyse et IDs de sous-effets correspondants.
+const ANALYSIS_EFFECT_FILTERS: &[(&str, &[i32])] = &[
+    ("Tous les effets", &[]),
+    (
+        "Augmentation des dégâts",
+        &[
+            300, 301, 302, 303, 304, 400, 401, 410, 411, 222, 223, 225, 210,
+        ],
+    ),
+    ("Réduction des dégâts", &[305, 306, 307, 308, 309, 214]),
+    ("Augmentation des effets bénéfiques", &[206, 226]),
+    ("Augmentation des soins", &[404, 405, 406]),
+    ("Augmentation de la précision", &[407, 408, 409]),
+    ("Effet de dégâts supplémentaires", &[218, 219, 220, 221]),
+    (
+        "Autres effets",
+        &[
+            200, 201, 202, 203, 204, 205, 207, 208, 209, 211, 212, 213, 215, 216, 217, 402, 403,
+        ],
+    ),
+];
+fn analysis_group_matches_filter(sub_ids: &[i32], filter_index: usize) -> bool {
+    filter_index == 0
+        || ANALYSIS_EFFECT_FILTERS
+            .get(filter_index)
+            .is_some_and(|(_, ids)| sub_ids.iter().all(|id| ids.contains(id)))
+}
+
 /// Libellé d'une ligne de sous-effet(s) pour le tableau d'analyse par type,
 /// dérivé de [`artifact_sub_effect_label`].
 fn type_analysis_sub_label(sub_ids: &[i32]) -> String {
@@ -291,9 +319,10 @@ fn analysis_cell_style(value: f64, threshold: Option<f64>) -> &'static str {
 
 /// Construit le tableau d'analyse par attribut d'artefact.
 /// Lignes = groupes de sous-effets, colonnes = attribut × stat principale, cellules = Top 1/2/3.
-fn attribute_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
+fn attribute_analysis_table(arts: Vec<Artifact>, filter_index: usize) -> impl IntoView {
     let rows: Vec<(String, Vec<[AnalysisCell; 3]>)> = ATTRIBUT_ANALYSIS_SUB_GROUPS
         .iter()
+        .filter(|&&sub_ids| analysis_group_matches_filter(sub_ids, filter_index))
         .map(|&sub_ids| {
             let sub_label = type_analysis_sub_label(sub_ids);
             let mut cells = Vec::with_capacity(ANALYSIS_ELEMENTS.len() * ANALYSIS_MAIN_STATS.len());
@@ -362,13 +391,14 @@ fn attribute_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
 /// Lignes = sous-effets 400-412 (#402/#403/#410 fusionnés), colonnes = type × stat principale,
 /// cellules = Top 1/2/3.
 /// chacune contenant 3 sous-cellules (Top 1, Top 2, Top 3).
-fn type_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
+fn type_analysis_table(arts: Vec<Artifact>, filter_index: usize) -> impl IntoView {
     // pour chaque stat principale, les 3 valeurs top (Top 1/2/3).
     // rows: Vec<(sub_label, Vec<[AnalysisCell; 3]>)>
     //   index extérieur = sous-effet, intérieur = type × stat principale
     //   index extérieur = sous-effet, intérieur = type d'artefact
     let rows: Vec<(String, Vec<[AnalysisCell; 3]>)> = TYPE_ANALYSIS_SUB_GROUPS
         .iter()
+        .filter(|&&sub_ids| analysis_group_matches_filter(sub_ids, filter_index))
         .map(|&sub_ids| {
             let sub_label = type_analysis_sub_label(sub_ids);
             let mut cells =
@@ -448,6 +478,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
     let filter_style = RwSignal::new(0u8);
     // 0 = tous, 1 = PV, 2 = ATQ, 3 = DÉF
     let filter_main = RwSignal::new(0u8);
+    let filter_effect_category = RwSignal::new(0usize);
 
     view! {
         <section>
@@ -611,13 +642,22 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                     }}
                 }.into_any(),
                 InventoryTab::Analyse => view! {
+                    <label>"Filtrer les effets "
+                        <select on:change=move |ev| {
+                            filter_effect_category.set(event_target_value(&ev).parse().unwrap_or(0));
+                        }>
+                            {ANALYSIS_EFFECT_FILTERS.iter().enumerate().map(|(index, (label, _))| view! {
+                                <option value=index.to_string()>{*label}</option>
+                            }).collect_view()}
+                        </select>
+                    </label>
                     <h3 style="margin-top:2rem;">"Analyse — Top 3 par artefacts attributs"</h3>
                     <p style="color:#666; font-size:0.85rem; margin-top:0;">
                         "Pour chaque artefact d'attribut et chaque sous-effet, les 3 meilleures valeurs (Top 1/2/3)."
                     </p>
                     {move || {
                         let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
-                        attribute_analysis_table(b.artifacts.clone()).into_any()
+                        attribute_analysis_table(b.artifacts.clone(), filter_effect_category.get()).into_any()
                     }}
                     <h3 style="margin-top:2rem;">"Analyse — Top 3 par type d'artefact"</h3>
                     <p style="color:#666; font-size:0.85rem; margin-top:0;">
@@ -625,7 +665,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                     </p>
                     {move || {
                         let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
-                        type_analysis_table(b.artifacts.clone()).into_any()
+                        type_analysis_table(b.artifacts.clone(), filter_effect_category.get()).into_any()
                     }}
                 }.into_any(),
             }}
@@ -652,6 +692,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn analysis_filter_matches_only_ids_in_the_selected_category() {
+        let damage_increase = ANALYSIS_EFFECT_FILTERS
+            .iter()
+            .position(|(label, _)| *label == "Augmentation des dégâts")
+            .unwrap();
+        let other_effects = ANALYSIS_EFFECT_FILTERS
+            .iter()
+            .position(|(label, _)| *label == "Autres effets")
+            .unwrap();
+        assert!(analysis_group_matches_filter(&[300], damage_increase));
+        assert!(analysis_group_matches_filter(&[222], damage_increase));
+        assert!(!analysis_group_matches_filter(&[305], damage_increase));
+        assert!(analysis_group_matches_filter(&[204, 205], other_effects));
+        assert!(!analysis_group_matches_filter(&[204, 226], other_effects));
+        assert!(analysis_group_matches_filter(&[204, 226], 0));
+    }
+    
     #[test]
     fn type_analysis_sub_label_uses_artifact_sub_effect_label() {
         assert_eq!(type_analysis_sub_label(&[400]), "#400 Dgts Crit [S1]");
