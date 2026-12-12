@@ -74,6 +74,29 @@ pub fn artifact_main_label(main: &[i32]) -> String {
     }
 }
 
+/// Groupes de sous-effets analyse globale artefact d'attribut
+/// affichés en lignes dans le tableau d'analyse.
+const ATTRIBUT_ANALYSIS_SUB_GROUPS: &[&[i32]] = &[
+    &[206],
+    &[210],
+    &[214],
+    &[215],
+    &[222],
+    &[223],
+    &[224],
+    &[208, 209, 225],
+    &[204, 205, 226],
+    &[301],
+    &[302],
+    &[303],
+    &[304],
+    &[305],
+    &[306],
+    &[307],
+    &[308],
+    &[309],
+];
+
 /// Groupes de sous-effets analyse globale artefact de type
 /// affichés en lignes dans le tableau d'analyse par type.
 /// `#402` (Dgts Crit [S3]), `#403` (Dgts Crit [S4]) et `#410` (Dgts Crit [S3/S4])
@@ -97,27 +120,6 @@ const TYPE_ANALYSIS_SUB_GROUPS: &[&[i32]] = &[
     &[409],
     &[411],
     &[412],
-];
-
-/// Groupes de sous-effets analyse globale artefact d'attribut
-/// affichés en lignes dans le tableau d'analyse.
-const ATTRIBUT_ANALYSIS_SUB_GROUPS: &[&[i32]] = &[
-    &[206],
-    &[210],
-    &[215],
-    &[222],
-    &[223],
-    &[224],
-    &[204, 205, 226],
-    &[301],
-    &[302],
-    &[303],
-    &[304],
-    &[305],
-    &[306],
-    &[307],
-    &[308],
-    &[309],
 ];
 
 /// Libellé d'une ligne de sous-effet(s) pour le tableau d'analyse par type,
