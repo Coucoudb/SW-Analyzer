@@ -10,7 +10,8 @@ use leptos::prelude::*;
 use model::{Artifact, ArtifactStyle, Element};
 
 use super::effects::{
-    artifact_main_effect_label, artifact_sub_effect_label, format_artifact_main, format_artifact_sub,
+    artifact_main_effect_label, artifact_sub_effect_label, format_artifact_main,
+    format_artifact_sub,
 };
 use super::helpers::{InventoryTab, element_label, inventory_tab_bar, monster_name};
 use crate::state::AppState;
@@ -18,9 +19,8 @@ use crate::state::AppState;
 /// Liste triée des IDs de sous-effets d'artefact connus (pour le tableau de
 /// signification repliable affiché en haut de l'écran).
 const ARTIFACT_SUB_IDS: &[i32] = &[
-    200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217,
-    218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 300, 301, 302, 303, 304, 310, 311, 312,
-    313, 314,
+    200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218,
+    219, 220, 221, 222, 223, 224, 225, 226, 227, 300, 301, 302, 303, 304, 310, 311, 312, 313, 314,
 ];
 
 /// Liste triée des IDs d'effet principal d'artefact.
@@ -99,11 +99,16 @@ const DAMAGE_DEALT_SUBS: &[(i32, &str)] = &[
     (304, "Tén"),
 ];
 
-/// Groupes de sous-effets 400-412 (dégâts crit / récupération / précision par compétence)
+/// Groupes de sous-effets analyse globale artefact de type
 /// affichés en lignes dans le tableau d'analyse par type.
 /// `#402` (Dgts Crit [S3]), `#403` (Dgts Crit [S4]) et `#410` (Dgts Crit [S3/S4])
 /// sont fusionnés sur une seule ligne.
 const TYPE_ANALYSIS_SUB_GROUPS: &[&[i32]] = &[
+    &[206],
+    &[215],
+    &[222],
+    &[223],
+    &[204, 205, 226],
     &[400],
     &[401],
     &[402, 403, 410],
@@ -135,28 +140,15 @@ fn type_analysis_sub_label(sub_ids: &[i32]) -> String {
 }
 
 /// Types d'artefact affichés en colonnes : (style_id, libellé).
-const TYPE_ANALYSIS_STYLES: &[(u8, &str)] = &[
-    (1, "Attaque"),
-    (2, "Défense"),
-    (3, "PV"),
-    (4, "Support"),
-];
+const TYPE_ANALYSIS_STYLES: &[(u8, &str)] =
+    &[(1, "Attaque"), (2, "Défense"), (3, "PV"), (4, "Support")];
 
 /// Attributs élémentaires affichés en grosses colonnes : (element_id, libellé).
-const ANALYSIS_ELEMENTS: &[(u8, &str)] = &[
-    (1, "Eau"),
-    (2, "Feu"),
-    (3, "Vent"),
-    (4, "Lum"),
-    (5, "Tén"),
-];
+const ANALYSIS_ELEMENTS: &[(u8, &str)] =
+    &[(1, "Eau"), (2, "Feu"), (3, "Vent"), (4, "Lum"), (5, "Tén")];
 
 /// Stats principales affichées en lignes : (main_id, libellé).
-const ANALYSIS_MAIN_STATS: &[(i32, &str)] = &[
-    (101, "ATK"),
-    (100, "PV"),
-    (102, "DÉF"),
-];
+const ANALYSIS_MAIN_STATS: &[(i32, &str)] = &[(101, "ATK"), (100, "PV"), (102, "DÉF")];
 
 /// Formate une valeur de sous-effet en pourcentage.
 fn fmt_pct(v: f64) -> String {
@@ -175,14 +167,19 @@ fn top3_for(artifacts: &[Artifact], element: u8, main_id: i32, sub_id: i32) -> [
         .iter()
         .filter(|a| a.element == element && a.main.first().copied().unwrap_or(0) == main_id)
         .filter_map(|a| {
-            a.subs.iter()
+            a.subs
+                .iter()
                 .find(|s| s.first().copied().unwrap_or(0.0) as i32 == sub_id)
                 .map(|s| s.get(1).copied().unwrap_or(0.0))
         })
         .collect();
     values.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
     values.truncate(3);
-    let mut out = [(-1.0, "—".to_string()), (-1.0, "—".to_string()), (-1.0, "—".to_string())];
+    let mut out = [
+        (-1.0, "—".to_string()),
+        (-1.0, "—".to_string()),
+        (-1.0, "—".to_string()),
+    ];
     for (i, v) in values.iter().enumerate() {
         out[i] = (*v, fmt_pct(*v));
     }
@@ -208,7 +205,11 @@ fn top3_for_style(artifacts: &[Artifact], style: u8, sub_ids: &[i32]) -> [(f64, 
         .collect();
     values.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
     values.truncate(3);
-    let mut out = [(-1.0, "—".to_string()), (-1.0, "—".to_string()), (-1.0, "—".to_string())];
+    let mut out = [
+        (-1.0, "—".to_string()),
+        (-1.0, "—".to_string()),
+        (-1.0, "—".to_string()),
+    ];
     for (i, v) in values.iter().enumerate() {
         out[i] = (*v, fmt_pct(*v));
     }
@@ -240,7 +241,11 @@ fn type_cell_style() -> &'static str {
 /// Construit le tableau d'analyse (Top 3 par stat principale × attribut × sous-effet).
 /// `subs` = liste des IDs de sous-effets à afficher en sous-colonnes.
 /// `green_threshold` = seuil à partir duquel une cellule est colorée en vert.
-fn analysis_table(arts: Vec<Artifact>, subs: &[(i32, &str)], green_threshold: f64) -> impl IntoView {
+fn analysis_table(
+    arts: Vec<Artifact>,
+    subs: &[(i32, &str)],
+    green_threshold: f64,
+) -> impl IntoView {
     // Pré-calcul : 9 lignes (3 stats × 3 tops).
     // rows: Vec<(label, Vec<Vec<(f64, String)>>>)
     //   index extérieur = élément (5), intérieur = sous-effet (5).
@@ -259,7 +264,8 @@ fn analysis_table(arts: Vec<Artifact>, subs: &[(i32, &str)], green_threshold: f6
                     ("DÉF", 1) => "DÉF Top 2",
                     _ => "DÉF Top 3",
                 };
-                let cells: Vec<Vec<(f64, String)>> = ANALYSIS_ELEMENTS.iter()
+                let cells: Vec<Vec<(f64, String)>> = ANALYSIS_ELEMENTS
+                    .iter()
                     .map(|&(elem, _)| {
                         subs.iter()
                             .map(|&(sub_id, _)| {
@@ -576,6 +582,14 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                         let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
                         analysis_table(b.artifacts.clone(), DAMAGE_DEALT_SUBS, GREEN_THRESHOLD_DEALT).into_any()
                     }}
+                    <h3 style="margin-top:2rem;">"Analyse — Top 3 par artefacts attributs"</h3>
+                    <p style="color:#666; font-size:0.85rem; margin-top:0;">
+                        "Pour chaque artefact d'attribut et chaque sous-effet, les 3 meilleures valeurs (Top 1/2/3)."
+                    </p>
+                    {move || {
+                        let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
+                        type_analysis_table(b.artifacts.clone()).into_any()
+                    }}
                     <h3 style="margin-top:2rem;">"Analyse — Top 3 par type d'artefact"</h3>
                     <p style="color:#666; font-size:0.85rem; margin-top:0;">
                         "Pour chaque type d'artefact (Attaque, Défense, PV, Support) et chaque sous-effet, les 3 meilleures valeurs (Top 1/2/3)."
@@ -618,7 +632,10 @@ mod tests {
         );
         assert_eq!(type_analysis_sub_label(&[405]), "#405 Récup. [S2]");
         assert_eq!(type_analysis_sub_label(&[407]), "#407 Précision [S1]");
-        assert_eq!(type_analysis_sub_label(&[411]), "#411 Dgts Crit 1re attaque");
+        assert_eq!(
+            type_analysis_sub_label(&[411]),
+            "#411 Dgts Crit 1re attaque"
+        );
         assert_eq!(type_analysis_sub_label(&[412]), "#412");
     }
 
