@@ -497,7 +497,7 @@ fn type_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
                         {cells.iter().flat_map(|top3| {
                             top3.iter().map(|(value, text, threshold)| {
                                 view! {
-                                    <td style=type_cell_style(*value, *threshold)>{text.clone()}</td>
+                                    <td style=analysis_cell_style(*value, *threshold)>{text.clone()}</td>
                                 }
                             }).collect::<Vec<_>>()
                         }).collect_view()}

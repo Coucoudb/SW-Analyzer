@@ -20,6 +20,33 @@ use model::StatType;
 /// Seuils de coloration verte des sous-effets d'artefact, par ID.
 /// Ajouter une entrée ici pour activer un seuil dans les tableaux d'analyse.
 const ARTIFACT_SUB_EFFECT_GREEN_THRESHOLDS: &[(i32, f64)] = &[
+    (200, 999.0),
+    (201, 999.0),
+    (202, 999.0),
+    (203, 999.0),
+    (204, 999.0),
+    (205, 999.0),
+    (206, 999.0),
+    (207, 999.0),
+    (208, 999.0),
+    (209, 999.0),
+    (210, 999.0),
+    (211, 999.0),
+    (212, 999.0),
+    (213, 999.0),
+    (214, 999.0),
+    (215, 999.0),
+    (216, 999.0),
+    (217, 999.0),
+    (218, 999.0),
+    (219, 999.0),
+    (220, 999.0),
+    (221, 999.0),
+    (222, 999.0),
+    (223, 999.0),
+    (224, 999.0),
+    (225, 999.0),
+    (226, 999.0),
     (300, 17.0),
     (301, 17.0),
     (302, 17.0),
@@ -30,6 +57,18 @@ const ARTIFACT_SUB_EFFECT_GREEN_THRESHOLDS: &[(i32, f64)] = &[
     (307, 21.0),
     (308, 21.0),
     (309, 21.0),
+    (400, 19.0),
+    (401, 19.0),
+    (402, 19.0),
+    (403, 19.0),
+    (404, 19.0),
+    (405, 19.0),
+    (406, 19.0),
+    (407, 19.0),
+    (408, 19.0),
+    (409, 19.0),
+    (410, 19.0),
+    (411, 999.0),
 ];
 /// Seuil de coloration verte d'un sous-effet, ou `None` si aucun seuil n'est défini.
 pub fn artifact_sub_effect_green_threshold(id: i32) -> Option<f64> {
@@ -224,7 +263,7 @@ mod tests {
         assert_eq!(artifact_sub_effect_green_threshold(309), Some(21.0));
         assert_eq!(artifact_sub_effect_green_threshold(206), None);
     }
-    
+
     #[test]
     fn artifact_sub_labels_known_ids() {
         assert_eq!(artifact_sub_effect_label(219), "Dgts supp. de l'ATQ");
