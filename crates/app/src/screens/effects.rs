@@ -149,30 +149,17 @@ pub fn format_artifact_main(main: &[i32]) -> String {
 /// de compétence propres aux reliques.
 pub fn relic_effect_label(id: i32) -> &'static str {
     match id {
-        // Stats de base (mêmes IDs que les runes)
-        1 => "",
+        100 => "PV %",
+        101 => "ATQ %",
+        102 => "DEF %",
+        // stats secondaire
+        1 => "Dgts infligés +1% de l'ATQ au début du combat",
         2 => "",
-        3 => "",
-        4 => "",
-        5 => "",
-        6 => "",
-        8 => "",
-        9 => "",
-        10 => "",
-        11 => "",
-        12 => "",
-        // Bonus de compétence de relique
-        300 => "",
-        301 => "",
-        302 => "",
-        303 => "",
-        310 => "",
-        311 => "",
-        320 => "",
-        321 => "",
-        330 => "",
-        331 => "",
-        332 => "",
+        3 => "Dgts infligés +1% du max des PV au début du combat",
+        4 => "Dgts reçus -1M de l'ATQ au début du combat",
+        5 => "Dgts reçus -1% de DEF au début du combat",
+        6 => "Dgts reçus -1% du max des PV au début du combat",
+        7 => "ATQ +2% de la VIT au début du combat",
         _ => "Effet de relique inconnu",
     }
 }
