@@ -280,7 +280,7 @@ fn analysis_cell_style(value: f64, threshold: Option<f64>) -> &'static str {
     if threshold.is_some_and(|threshold| value >= threshold) {
         "padding:0.25rem 0.4rem; border-left:1px solid #eee; text-align:center; background:#c6f6d5; color:#22543d; font-weight:bold;"
     } else {
-        "padding:0.25rem 0.4rem; border-left:1px solid #eee; text-align:center; background:#472d3d; color:#fb7878; font-weight:bold;"
+        "padding:0.25rem 0.4rem; border-left:1px solid #eee; text-align:center; background:#8A2020; color:#fb7878; font-weight:bold;"
     }
 }
 
