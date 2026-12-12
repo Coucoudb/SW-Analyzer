@@ -74,31 +74,6 @@ pub fn artifact_main_label(main: &[i32]) -> String {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Analyse : top 3 des artefacts par (attribut × stat principale × sous-effet
-// dégâts reçus 305-309).
-// ---------------------------------------------------------------------------
-
-/// IDs des 5 sous-effets de dégâts reçus élémentaires (305-309),
-/// avec leur libellé court pour les sous-colonnes.
-const DAMAGE_TAKEN_SUBS: &[(i32, &str)] = &[
-    (306, "Eau"),
-    (305, "Feu"),
-    (307, "Vent"),
-    (308, "Lum"),
-    (309, "Tén"),
-];
-
-/// IDs des 5 sous-effets de dégâts infligés élémentaires (300-304),
-/// avec leur libellé court pour les sous-colonnes.
-const DAMAGE_DEALT_SUBS: &[(i32, &str)] = &[
-    (301, "Eau"),
-    (300, "Feu"),
-    (302, "Vent"),
-    (303, "Lum"),
-    (304, "Tén"),
-];
-
 /// Groupes de sous-effets analyse globale artefact de type
 /// affichés en lignes dans le tableau d'analyse par type.
 /// `#402` (Dgts Crit [S3]), `#403` (Dgts Crit [S4]) et `#410` (Dgts Crit [S3/S4])
@@ -134,6 +109,15 @@ const ATTRIBUT_ANALYSIS_SUB_GROUPS: &[&[i32]] = &[
     &[223],
     &[224],
     &[204, 205, 226],
+    &[301],
+    &[302],
+    &[303],
+    &[304],
+    &[305],
+    &[306],
+    &[307],
+    &[308],
+    &[309],
 ];
 
 /// Libellé d'une ligne de sous-effet(s) pour le tableau d'analyse par type,
@@ -286,92 +270,6 @@ fn analysis_cell_style(value: f64, threshold: Option<f64>) -> &'static str {
         "padding:0.25rem 0.4rem; border-left:1px solid #eee; text-align:center; background:#c6f6d5; color:#22543d; font-weight:bold;"
     } else {
         "padding:0.25rem 0.4rem; border-left:1px solid #eee; text-align:center;"
-    }
-}
-
-/// Construit le tableau d'analyse (Top 3 par stat principale × attribut × sous-effet).
-/// `subs` = liste des IDs de sous-effets à afficher en sous-colonnes.
-/// `green_threshold` = seuil à partir duquel une cellule est colorée en vert.
-fn analysis_table(arts: Vec<Artifact>, subs: &[(i32, &str)]) -> impl IntoView {
-    // Pré-calcul : 9 lignes (3 stats × 3 tops).
-    // rows: Vec<(label, Vec<Vec<(f64, String)>>>)
-    //   index extérieur = élément (5), intérieur = sous-effet (5).
-    let rows: Vec<(&'static str, Vec<Vec<AnalysisCell>>)> = {
-        let mut v = Vec::new();
-        for &(main_id, main_label) in ANALYSIS_MAIN_STATS {
-            for rank in 0..3 {
-                let label: &'static str = match (main_label, rank) {
-                    ("ATK", 0) => "ATK Top 1",
-                    ("ATK", 1) => "ATK Top 2",
-                    ("ATK", 2) => "ATK Top 3",
-                    ("PV", 0) => "PV Top 1",
-                    ("PV", 1) => "PV Top 2",
-                    ("PV", 2) => "PV Top 3",
-                    ("DÉF", 0) => "DÉF Top 1",
-                    ("DÉF", 1) => "DÉF Top 2",
-                    _ => "DÉF Top 3",
-                };
-                let cells: Vec<Vec<AnalysisCell>> = ANALYSIS_ELEMENTS
-                    .iter()
-                    .map(|&(elem, _)| {
-                        subs.iter()
-                            .map(|&(sub_id, _)| {
-                                let top = top3_for(&arts, elem, main_id, sub_id);
-                                top[rank].clone()
-                            })
-                            .collect()
-                    })
-                    .collect();
-                v.push((label, cells));
-            }
-        }
-        v
-    };
-
-    let sub_labels: Vec<&str> = subs.iter().map(|(_, l)| *l).collect();
-    let n_subs = subs.len();
-
-    view! {
-        <table style="border-collapse:collapse; font-size:0.85rem; margin-top:0.5rem;">
-            <thead>
-                // Ligne 1 : grosses colonnes par attribut (colspan = nombre de sous-effets)
-                <tr style="text-align:center; border-bottom:2px solid #ccc;">
-                    <th style="padding:0.3rem 0.8rem 0.3rem 0; text-align:left;">"Stat / Rang"</th>
-                    {ANALYSIS_ELEMENTS.iter().map(|(_, label)| {
-                        view! {
-                            <th style="padding:0.3rem 0.8rem; border-left:2px solid #ccc; text-align:center; font-weight:bold;" colspan=n_subs>{*label}</th>
-                        }
-                    }).collect_view()}
-                </tr>
-                // Ligne 2 : sous-colonnes par sous-effet
-                <tr style="text-align:center; border-bottom:1px solid #ddd;">
-                    <th></th>
-                    {ANALYSIS_ELEMENTS.iter().flat_map(|_| {
-                        sub_labels.iter().map(|sub_label| {
-                            view! {
-                                <th style="padding:0.2rem 0.4rem; border-left:1px solid #eee; color:#555; font-size:0.75rem; font-weight:normal;">{*sub_label}</th>
-                            }
-                        }).collect::<Vec<_>>()
-                    }).collect_view()}
-                </tr>
-            </thead>
-            <tbody>
-            {rows.iter().map(|(label, cells)| {
-                view! {
-                    <tr style="border-bottom:1px solid #eee;">
-                        <td style="padding:0.25rem 0.8rem 0.25rem 0; font-weight:bold; white-space:nowrap;">{*label}</td>
-                        {cells.iter().flat_map(|elem_cells| {
-                           elem_cells.iter().map(|(val, text, threshold)| {
-                                view! {
-                                    <td style=analysis_cell_style(*val, *threshold)>{text.clone()}</td>
-                                }
-                            }).collect::<Vec<_>>()
-                        }).collect_view()}
-                    </tr>
-                }
-            }).collect_view()}
-            </tbody>
-        </table>
     }
 }
 
