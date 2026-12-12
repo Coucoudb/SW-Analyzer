@@ -1,6 +1,6 @@
 //! Écran Optimiseur (étape 5) : constituer une team de 1-4 monstres, choisir
 //! celui à optimiser, définir les sets de runes + stats minimales, lancer le
-//! calcul **en parallèle** (rayon / wasm-bindgen-rayon) **sans bloquer l'UI**,
+//! calcul dans un worker dédié **sans bloquer l'UI**,
 //! parcourir les top-N builds, inspecter un build en détail et locker ses
 //! runes avant de passer au membre suivant.
 
@@ -12,8 +12,8 @@ use optimizer::{MinStats, OptimizeParams, SetRequirement, SortKey};
 
 use super::helpers::{element_color, element_label, monster_name, set_label, stat_label};
 use crate::state::AppState;
-use crate::team::{OptimizerConfig, OptimizerState};
-use crate::worker::run_optimization;
+use crate::team::{OptimizationStatus, OptimizerConfig, OptimizerState};
+use crate::worker::{cancel_optimization, run_optimization};
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -131,11 +131,7 @@ fn skill_multiplier(m: &Monster, slot: usize) -> f64 {
     let Some(s) = b.skill(sid) else { return 3.8 };
     let mult = s.multiplier.clone().unwrap_or_default();
     let m = parse_multiplier(&mult);
-    if m > 0.0 {
-        m
-    } else {
-        3.8
-    }
+    if m > 0.0 { m } else { 3.8 }
 }
 
 fn pct_suffix(typ: u8) -> &'static str {
@@ -337,6 +333,7 @@ fn MonsterPicker(state: AppState, open: RwSignal<bool>) -> impl IntoView {
 #[component]
 fn ActiveMemberPanel(state: AppState) -> impl IntoView {
     let opt = state.opt.clone();
+    let cancel_opt = opt.clone();
     let bx = state.box_;
 
     // Form signals.
@@ -357,6 +354,7 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
 
     view! {
         {move || {
+            let cancel_opt = cancel_opt.clone();
             let team = opt.team.get();
             let active = opt.active.get();
             if team.is_empty() {
@@ -512,7 +510,10 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
                             </label>
                             <button
                                 style="background:#2b6cb0; color:#fff; border:none; border-radius:6px; padding:0.45rem 1rem; cursor:pointer;"
-                                disabled=move || opt.running.get()
+                                disabled=move || matches!(
+                                    opt.status.get(),
+                                    OptimizationStatus::Starting | OptimizationStatus::Running
+                                )
                                 on:click=move |_| {
                                     let Some(bx2) = bx_run.get() else { return };
                                     let base2 = base_stats_of(&m_run);
@@ -559,33 +560,67 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
                                         damage_multiplier: params.damage_multiplier,
                                         damage_skill_slot: skill_slot_r.get(),
                                     });
-                                    opt_run.running.set(true);
+                                    opt_run.status.set(OptimizationStatus::Starting);
                                     opt_run.error.set(None);
                                     // Step 5: launch the optimization in the background
                                     // using a dedicated Web Worker, UI stays responsive
                                     let opt_cb = opt_run.clone();
                                     run_optimization(
                                         params,
+                                        opt_run.clone(),
                                         Arc::new(move |res| {
-                                            opt_cb.results.set(res.builds);
-                                            opt_cb.selected.set(None);
-                                            opt_cb.explored.set(res.explored_hint);
-                                            opt_cb.elapsed_ms.set(res.elapsed_ms);
-                                            opt_cb.running.set(false);
+                                            match res {
+                                                Ok(result) => {
+                                                    opt_cb.results.set(result.builds);
+                                                    opt_cb.selected.set(None);
+                                                    opt_cb.results_page.set(0);
+                                                    opt_cb.explored.set(result.explored_count);
+                                                    opt_cb.elapsed_ms.set(result.elapsed_ms);
+                                                    opt_cb.error.set(None);
+                                                    opt_cb.status.set(OptimizationStatus::Succeeded);
+                                                }
+                                                Err(error) => {
+                                                    opt_cb.error.set(Some(error));
+                                                    opt_cb.status.set(OptimizationStatus::Failed);
+                                                }
+                                            }
                                         }),
                                     );
                                 }
                             >
-                                {move || if opt.running.get() { "⏳ Calcul en cours…" } else { "▶ Calculer" }}
+                                {move || if !opt.worker_ready.get() {
+                                    "Initialisation du moteur…"
+                                } else if matches!(
+                                    opt.status.get(),
+                                    OptimizationStatus::Starting | OptimizationStatus::Running
+                                ) {
+                                    "⏳ Calcul en cours…"
+                                } else {
+                                    "▶ Calculer"
+                                }}
                             </button>
+                            <button
+                                style="background:#c53030; color:#fff; border:none; border-radius:6px; padding:0.45rem 1rem; cursor:pointer;"
+                                disabled=move || !matches!(
+                                    opt.status.get(),
+                                    OptimizationStatus::Starting | OptimizationStatus::Running
+                                )
+                                on:click=move |_| cancel_optimization(cancel_opt.clone())
+                            >"Annuler"</button>
                         </div>
                         {move || opt.error.get().map(|e| view! {
                             <p style="color:#b00; background:#fee; padding:0.4rem 0.8rem; border-radius:6px; margin-top:0.5rem;">{e}</p>
                         })}
                         {move || {
-                            let running = opt.running.get();
+                            let status = opt.status.get();
                             let ms = opt.elapsed_ms.get();
-                            if running {
+                            if !opt.worker_ready.get() {
+                                view! {
+                                    <p style="margin-top:0.5rem; font-size:0.85rem; color:#2b6cb0;">
+                                        "Initialisation du moteur…"
+                                    </p>
+                                }.into_any()
+                            } else if matches!(status, OptimizationStatus::Starting | OptimizationStatus::Running) {
                                 view! {
                                     <div style="margin-top:0.5rem; font-size:0.85rem; color:#2b6cb0;">
                                         <span style="display:inline-block; width:1rem; height:1rem; border:2px solid #2b6cb0; border-top-color:transparent; border-radius:50%; animation:spin 1s linear infinite; vertical-align:middle;"></span>
@@ -593,7 +628,7 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
                                         <style>"@keyframes spin { to { transform: rotate(360deg); } }"</style>
                                     </div>
                                 }.into_any()
-                            } else if ms > 0.0 {
+                            } else if status == OptimizationStatus::Succeeded && ms > 0.0 {
                                 view! {
                                     <p style="margin-top:0.5rem; font-size:0.8rem; color:#666;">
                                         "Dernier calcul : " {format!("{:.0} ms", ms)} " (dans un worker)"
@@ -623,7 +658,10 @@ fn ResultsPanel(opt: OptimizerState, base: mechanics::Stats, monster: Monster) -
                 return view! { <span/> }.into_any();
             }
             let sort = opt.config.get().sort;
-            let rows: Vec<_> = results.iter().enumerate().map(|(pos, b)| {
+            let page_count = results.len().div_ceil(50);
+            let page = opt.results_page.get().min(page_count.saturating_sub(1));
+            let start = page * 50;
+            let rows: Vec<_> = results.iter().enumerate().skip(start).take(50).map(|(pos, b)| {
                 let opt2 = opt.clone();
                 let sv = b.sort_value;
                 let s = b.stats;
@@ -721,6 +759,17 @@ fn ResultsPanel(opt: OptimizerState, base: mechanics::Stats, monster: Monster) -
                             </thead>
                             <tbody>{rows}</tbody>
                         </table>
+                        <div style="display:flex; align-items:center; gap:0.75rem; margin-top:0.5rem;">
+                            <button
+                                disabled=move || opt.results_page.get() == 0
+                                on:click=move |_| opt.results_page.update(|p| *p = p.saturating_sub(1))
+                            >"Précédent"</button>
+                            <span>"Page " {page + 1} " / " {page_count}</span>
+                            <button
+                                disabled=move || opt.results_page.get() + 1 >= page_count
+                                on:click=move |_| opt.results_page.update(|p| *p = (*p + 1).min(page_count.saturating_sub(1)))
+                            >"Suivant"</button>
+                        </div>
                     </div>
                     {detail}
                 </div>

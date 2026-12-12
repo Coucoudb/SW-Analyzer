@@ -9,28 +9,15 @@ mod team;
 mod worker;
 
 use leptos::prelude::*;
-use wasm_bindgen::JsCast;
 
 use screen_menu::ScreenMenu;
 use state::AppState;
-
-/// Read the JS global `crossOriginIsolated` flag. It is `true` only when the
-/// page is served with COOP: same-origin + COEP: require-corp, which unlocks
-/// SharedArrayBuffer (needed by wasm-bindgen-rayon for the parallel pool).
-fn cross_origin_isolated() -> bool {
-    js_sys::Reflect::get(&js_sys::global(), &"crossOriginIsolated".into())
-        .ok()
-        .and_then(|v| v.dyn_into::<js_sys::Boolean>().ok())
-        .and_then(|b| b.as_bool())
-        .unwrap_or(false)
-}
 
 /// Root component: import screen (seul écran visible au premier chargement),
 /// puis navigation + écran actif une fois un export importé.
 #[component]
 fn App() -> impl IntoView {
-    let isolated = cross_origin_isolated();
-    let state = AppState::new(isolated);
+    let state = AppState::new();
     provide_context(state.clone());
 
     view! {
@@ -41,17 +28,12 @@ fn App() -> impl IntoView {
                     let st = state.clone();
                     return view! { <ScreenMenu state=st /> }.into_any();
                 }
-                let header_note = "Calcul dans un worker dédié — interface toujours réactive.".to_string();
                 view! {
                     <>
                         <h1>"SW Analyzer Account"</h1>
                         <p style="color:#666; font-size:0.9rem;">
                             "Site pour analyser son compte Summoners War. Aucun serveur, 100% en local."
-                            <code>"crossOriginIsolated = "</code>
-                            <strong style:color=if isolated { "green" } else { "red" }>
-                                {if isolated { "true" } else { "false" }}
-                            </strong>
-                            " — " {header_note}
+                            " — Calcul d'optimisation dans un worker dédié."
                         </p>
                         <ScreenMenu state=state.clone() />
                     </>

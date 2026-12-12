@@ -5,7 +5,7 @@ use leptos::prelude::*;
 use model::PlayerBox;
 
 use crate::team::OptimizerState;
-use crate::worker::WorkerPool;
+use crate::worker::{invalidate_result_cache, WorkerPool};
 
 /// Which screen is shown in the main panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -54,25 +54,28 @@ pub struct AppState {
     pub screen: RwSignal<Screen>,
     /// Last import error message (if any).
     pub import_error: RwSignal<Option<String>>,
-    /// `crossOriginIsolated` flag (COOP/COEP served or not).
-    pub isolated: bool,
     /// Optimizer session (team, locked runes, last results).
     pub opt: OptimizerState,
+    /// Persistent optimizer worker, initialized once with the application.
+    pub _worker_pool: WorkerPool,
 }
 
 impl AppState {
-    pub fn new(isolated: bool) -> Self {
+    pub fn new() -> Self {
+        let opt = OptimizerState::new();
+        let worker_pool = WorkerPool::new(opt.clone());
         Self {
             box_: RwSignal::new(None),
             screen: RwSignal::new(Screen::Import),
             import_error: RwSignal::new(None),
-            isolated,
-            opt: OptimizerState::new(),
+            opt,
+            _worker_pool: worker_pool,
         }
     }
 
     /// Called once a SWEX JSON text has been read and parsed successfully.
     pub fn set_box(&self, bx: PlayerBox) {
+        invalidate_result_cache();
         self.import_error.set(None);
         self.screen.set(Screen::Profil);
         self.box_.set(Some(bx));
