@@ -16,6 +16,29 @@ use model::StatType;
 // Artefacts
 // ---------------------------------------------------------------------------
 
+
+/// Seuils de coloration verte des sous-effets d'artefact, par ID.
+/// Ajouter une entrée ici pour activer un seuil dans les tableaux d'analyse.
+const ARTIFACT_SUB_EFFECT_GREEN_THRESHOLDS: &[(i32, f64)] = &[
+    (300, 17.0),
+    (301, 17.0),
+    (302, 17.0),
+    (303, 17.0),
+    (304, 17.0),
+    (305, 21.0),
+    (306, 21.0),
+    (307, 21.0),
+    (308, 21.0),
+    (309, 21.0),
+];
+/// Seuil de coloration verte d'un sous-effet, ou `None` si aucun seuil n'est défini.
+pub fn artifact_sub_effect_green_threshold(id: i32) -> Option<f64> {
+    ARTIFACT_SUB_EFFECT_GREEN_THRESHOLDS
+        .iter()
+        .find_map(|&(sub_id, threshold)| (sub_id == id).then_some(threshold))
+}
+
+
 /// Libellé de l'effet **principal** d'un artefact (`pri_effect[0]`).
 pub fn artifact_main_effect_label(id: i32) -> &'static str {
     match id {
@@ -195,6 +218,13 @@ pub fn format_relic_effect(effect: &[i32]) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn artifact_sub_effect_green_thresholds_are_configured_by_id() {
+        assert_eq!(artifact_sub_effect_green_threshold(300), Some(17.0));
+        assert_eq!(artifact_sub_effect_green_threshold(309), Some(21.0));
+        assert_eq!(artifact_sub_effect_green_threshold(206), None);
+    }
+    
     #[test]
     fn artifact_sub_labels_known_ids() {
         assert_eq!(artifact_sub_effect_label(219), "Dgts supp. de l'ATQ");
