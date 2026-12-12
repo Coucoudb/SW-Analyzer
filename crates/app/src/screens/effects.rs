@@ -159,7 +159,6 @@ pub fn artifact_sub_effect_label(id: i32) -> &'static str {
         409 => "Précision [S3]",
         410 => "Dgts Crit [S3/S4]",
         411 => "Dgts Crit 1re attaque",
-        412 => "",
         _ => "Effet d'artefact inconnu",
     }
 }

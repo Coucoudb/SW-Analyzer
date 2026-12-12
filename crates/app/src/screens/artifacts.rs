@@ -95,6 +95,10 @@ const ATTRIBUT_ANALYSIS_SUB_GROUPS: &[&[i32]] = &[
     &[307],
     &[308],
     &[309],
+    &[218],
+    &[219],
+    &[220],
+    &[221],
 ];
 
 /// Groupes de sous-effets analyse globale artefact de type
@@ -104,6 +108,7 @@ const ATTRIBUT_ANALYSIS_SUB_GROUPS: &[&[i32]] = &[
 const TYPE_ANALYSIS_SUB_GROUPS: &[&[i32]] = &[
     &[206],
     &[210],
+    &[214],
     &[215],
     &[222],
     &[223],
@@ -119,7 +124,10 @@ const TYPE_ANALYSIS_SUB_GROUPS: &[&[i32]] = &[
     &[408],
     &[409],
     &[411],
-    &[412],
+    &[218],
+    &[219],
+    &[220],
+    &[221],
 ];
 
 /// Libellé d'une ligne de sous-effet(s) pour le tableau d'analyse par type,
