@@ -197,15 +197,20 @@ fn top3_for(artifacts: &[Artifact], element: u8, main_id: i32, sub_id: i32) -> [
     out
 }
 
-/// Top 3 des valeurs pour une combinaison (type d'artefact, groupe de sous-effets 400-412).
-/// Filtre uniquement sur le `style` (1=Attaque, 2=Défense, 3=PV, 4=Support).
+/// Top 3 des valeurs pour une combinaison (type, stat principale, groupe de sous-effets 400-412).
+/// Filtre sur le `style` (1=Attaque, 2=Défense, 3=PV, 4=Support) et la stat principale.
 /// Si plusieurs IDs du groupe sont présents sur un même artefact, retient la valeur maximale.
 /// Le seuil de chaque valeur suit l'ID du sous-effet qui l'a produite.
 /// `valeur = -1.0` et texte "—" si pas assez d'artefacts.
-fn top3_for_style(artifacts: &[Artifact], style: u8, sub_ids: &[i32]) -> [AnalysisCell; 3] {
+fn top3_for_style(
+    artifacts: &[Artifact],
+    style: u8,
+    main_id: i32,
+    sub_ids: &[i32],
+) -> [AnalysisCell; 3] {
     let mut values: Vec<(f64, i32)> = artifacts
         .iter()
-        .filter(|a| a.style == style)
+        .filter(|a| a.style == style && a.main.first().copied().unwrap_or(0) == main_id)
         .filter_map(|a| {
             a.subs
                 .iter()
@@ -354,22 +359,25 @@ fn attribute_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
 }
 
 /// Construit le tableau d'analyse par type d'artefact (Attaque/Défense/PV/Support).
-/// Lignes = sous-effets 400-412 (#402/#403/#410 fusionnés), colonnes = types, cellules = Top 1/2/3.
-/// Structure : pour chaque groupe de sous-effets (11 lignes), on affiche 4 colonnes de type,
+/// Lignes = sous-effets 400-412 (#402/#403/#410 fusionnés), colonnes = type × stat principale,
+/// cellules = Top 1/2/3.
 /// chacune contenant 3 sous-cellules (Top 1, Top 2, Top 3).
 fn type_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
-    // Pré-calcul : pour chaque groupe de sous-effets (400-412), pour chaque type d'artefact,
-    // les 3 valeurs top (Top 1/2/3).
-    // rows: Vec<(sub_label, Vec<[(f64, String); 3]>)>
+    // pour chaque stat principale, les 3 valeurs top (Top 1/2/3).
+    // rows: Vec<(sub_label, Vec<[AnalysisCell; 3]>)>
+    //   index extérieur = sous-effet, intérieur = type × stat principale
     //   index extérieur = sous-effet, intérieur = type d'artefact
     let rows: Vec<(String, Vec<[AnalysisCell; 3]>)> = TYPE_ANALYSIS_SUB_GROUPS
         .iter()
         .map(|&sub_ids| {
             let sub_label = type_analysis_sub_label(sub_ids);
-            let cells: Vec<[AnalysisCell; 3]> = TYPE_ANALYSIS_STYLES
-                .iter()
-                .map(|&(style, _)| top3_for_style(&arts, style, sub_ids))
-                .collect();
+            let mut cells =
+                Vec::with_capacity(TYPE_ANALYSIS_STYLES.len() * ANALYSIS_MAIN_STATS.len());
+            for &(style, _) in TYPE_ANALYSIS_STYLES {
+                for &(main_id, _) in ANALYSIS_MAIN_STATS {
+                    cells.push(top3_for_style(&arts, style, main_id, sub_ids));
+                }
+            }
             (sub_label, cells)
         })
         .collect();
@@ -377,22 +385,34 @@ fn type_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
     view! {
         <table style="border-collapse:collapse; font-size:0.85rem; margin-top:0.5rem;">
             <thead>
-                // Ligne 1 : grosses colonnes par type d'artefact (colspan = 3 pour Top 1/2/3)
+                 // Ligne 1 : grosses colonnes par type d'artefact
                 <tr style="text-align:center; border-bottom:2px solid #ccc;">
-                    <th style="padding:0.3rem 0.8rem 0.3rem 0; text-align:left;" rowspan=2>"Sous-effet"</th>
+                    <th style="padding:0.3rem 0.8rem 0.3rem 0; text-align:left;" rowspan=3>"Sous-effet"</th>
                     {TYPE_ANALYSIS_STYLES.iter().map(|(_, label)| {
                         view! {
-                            <th style="padding:0.3rem 0.8rem; border-left:2px solid #ccc; text-align:center; font-weight:bold;" colspan=3>{*label}</th>
+                            <th style="padding:0.3rem 0.8rem; border-left:2px solid #ccc; text-align:center; font-weight:bold;" colspan=9>{*label}</th>
                         }
                     }).collect_view()}
                 </tr>
-                // Ligne 2 : sous-colonnes Top 1 / Top 2 / Top 3 pour chaque type
+                // Ligne 2 : sous-colonnes par stat principale
                 <tr style="text-align:center; border-bottom:1px solid #ddd;">
                     {TYPE_ANALYSIS_STYLES.iter().flat_map(|_| {
-                        ["Top 1", "Top 2", "Top 3"].iter().map(|rank| {
+                        ANALYSIS_MAIN_STATS.iter().map(|(_, main_label)| {
                             view! {
-                                <th style="padding:0.2rem 0.4rem; border-left:1px solid #eee; color:#555; font-size:0.75rem; font-weight:normal;">{*rank}</th>
+                                <th style="padding:0.2rem 0.4rem; border-left:1px solid #eee; color:#555; font-weight:bold;" colspan=3>{*main_label}</th>
                             }
+                        }).collect::<Vec<_>>()
+                    }).collect_view()}
+                </tr>
+                // Ligne 3 : sous-colonnes Top 1 / Top 2 / Top 3 pour chaque stat principale
+                <tr style="text-align:center; border-bottom:1px solid #ddd;">
+                    {TYPE_ANALYSIS_STYLES.iter().flat_map(|_| {
+                        ANALYSIS_MAIN_STATS.iter().flat_map(|_| {
+                            ["Top 1", "Top 2", "Top 3"].iter().map(|rank| {
+                                view! {
+                                    <th style="padding:0.2rem 0.4rem; border-left:1px solid #eee; color:#555; font-size:0.75rem; font-weight:normal;">{*rank}</th>
+                                }
+                            }).collect::<Vec<_>>()
                         }).collect::<Vec<_>>()
                     }).collect_view()}
                 </tr>
@@ -601,7 +621,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                     }}
                     <h3 style="margin-top:2rem;">"Analyse — Top 3 par type d'artefact"</h3>
                     <p style="color:#666; font-size:0.85rem; margin-top:0;">
-                        "Pour chaque type d'artefact (Attaque, Défense, PV, Support) et chaque sous-effet, les 3 meilleures valeurs (Top 1/2/3)."
+                        "Pour chaque type d'artefact, stat principale et sous-effet, les 3 meilleures valeurs (Top 1/2/3)."
                     </p>
                     {move || {
                         let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
@@ -658,12 +678,23 @@ mod tests {
             make_art(5, 2, vec![vec![410.0, 30.0]]), // autre type (Défense)
         ];
 
-        let top3 = top3_for_style(&arts, 1, &[402, 403, 410]);
-        assert_eq!(top3[0], (25.0, "25%".to_string(), None));
-        assert_eq!(top3[1], (22.0, "22%".to_string(), None));
-        assert_eq!(top3[2], (18.0, "18%".to_string(), None));
+        let top3 = top3_for_style(&arts, 1, 101, &[402, 403, 410]);
+        assert_eq!(top3[0], (25.0, "25%".to_string(), Some(21.0)));
+        assert_eq!(top3[1], (22.0, "22%".to_string(), Some(21.0)));
+        assert_eq!(top3[2], (18.0, "18%".to_string(), Some(21.0)));
     }
 
+    #[test]
+    fn top3_for_style_filters_main_stat() {
+        let mut arts = vec![
+            make_art(1, 1, vec![vec![402.0, 18.0]]),
+            make_art(2, 1, vec![vec![402.0, 25.0]]),
+        ];
+        arts[1].main = vec![100, 1000];
+        let top3 = top3_for_style(&arts, 1, 101, &[402]);
+        assert_eq!(top3[0], (18.0, "18%".to_string(), Some(21.0)));
+        assert_eq!(top3[1], (-1.0, "—".to_string(), None));
+    }
     #[test]
     fn top3_for_attribute_filters_element_and_main_stat_and_merges_group_ids() {
         let mut arts = vec![
@@ -680,9 +711,9 @@ mod tests {
         arts[4].element = 1;
         arts[4].main = vec![100, 1000];
         let top3 = top3_for_attribute(&arts, 1, 101, &[402, 403, 410]);
-        assert_eq!(top3[0], (25.0, "25%".to_string(), None));
-        assert_eq!(top3[1], (22.0, "22%".to_string(), None));
-        assert_eq!(top3[2], (18.0, "18%".to_string(), None));
+        assert_eq!(top3[0], (25.0, "25%".to_string(), Some(21.0)));
+        assert_eq!(top3[1], (22.0, "22%".to_string(), Some(21.0)));
+        assert_eq!(top3[2], (18.0, "18%".to_string(), Some(21.0)));
     }
 
     #[test]
