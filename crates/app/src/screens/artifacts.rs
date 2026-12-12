@@ -580,22 +580,6 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                     }}
                 }.into_any(),
                 InventoryTab::Analyse => view! {
-                    <h3>"Analyse — Top 3 des artefacts (dégâts reçus élémentaires)"</h3>
-                    <p style="color:#666; font-size:0.85rem; margin-top:0;">
-                        "Pour chaque stat principale (ATK/PV/DÉF) et chaque rang (Top 1/2/3), la valeur du sous-effet dégâts reçus par attribut d'artefact. Cases vertes si ≥ 21%."
-                    </p>
-                    {move || {
-                        let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
-                        analysis_table(b.artifacts.clone(), DAMAGE_TAKEN_SUBS).into_any()
-                    }}
-                    <h3 style="margin-top:2rem;">"Analyse — Top 3 des artefacts (dégâts infligés élémentaires)"</h3>
-                    <p style="color:#666; font-size:0.85rem; margin-top:0;">
-                        "Pour chaque stat principale (ATK/PV/DÉF) et chaque rang (Top 1/2/3), la valeur du sous-effet dégâts infligés par attribut d'artefact. Cases vertes si ≥ 17%."
-                    </p>
-                    {move || {
-                        let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
-                        analysis_table(b.artifacts.clone(), DAMAGE_DEALT_SUBS).into_any()
-                    }}
                     <h3 style="margin-top:2rem;">"Analyse — Top 3 par artefacts attributs"</h3>
                     <p style="color:#666; font-size:0.85rem; margin-top:0;">
                         "Pour chaque artefact d'attribut et chaque sous-effet, les 3 meilleures valeurs (Top 1/2/3)."
