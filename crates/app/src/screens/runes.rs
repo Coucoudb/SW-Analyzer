@@ -430,8 +430,7 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                         <div>
                             <p style="color:#666">{runes.len()} " / " {total} " runes"</p>
                             <p style="color:#666; font-size:0.8rem;">
-                                "* Max héroïque/légendaire sans gemmes (non identifiées dans l’export SWEX). "
-                                "« — » indique un maximum absent des tables du PDF. "
+                                "* Max héroïque/légendaire sans gemmes (non identifiées dans l’export SWEX)."
                                 "Cliquez sur une colonne d’efficacité pour trier (▲ croissant, ▼ décroissant)."
                             </p>
                             <table style="border-collapse:collapse; width:100%; font-size:0.85rem;">
