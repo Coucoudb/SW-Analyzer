@@ -10,8 +10,8 @@ use leptos::prelude::*;
 use model::{Artifact, ArtifactStyle, Element};
 
 use super::effects::{
-    artifact_main_effect_label, artifact_sub_effect_label, format_artifact_main,
-    format_artifact_sub,
+    artifact_main_effect_label, artifact_sub_effect_green_threshold, artifact_sub_effect_label,
+    format_artifact_main, format_artifact_sub,
 };
 use super::helpers::{InventoryTab, element_label, inventory_tab_bar, monster_name};
 use crate::state::AppState;
@@ -128,9 +128,11 @@ const TYPE_ANALYSIS_SUB_GROUPS: &[&[i32]] = &[
 /// affichés en lignes dans le tableau d'analyse.
 const ATTRIBUT_ANALYSIS_SUB_GROUPS: &[&[i32]] = &[
     &[206],
+    &[210],
     &[215],
     &[222],
     &[223],
+    &[224],
     &[204, 205, 226],
 ];
 
@@ -162,6 +164,8 @@ const ANALYSIS_ELEMENTS: &[(u8, &str)] =
 /// Stats principales affichées en lignes : (main_id, libellé).
 const ANALYSIS_MAIN_STATS: &[(i32, &str)] = &[(101, "ATK"), (100, "PV"), (102, "DÉF")];
 
+type AnalysisCell = (f64, String, Option<f64>);
+
 /// Formate une valeur de sous-effet en pourcentage.
 fn fmt_pct(v: f64) -> String {
     if v.fract() != 0.0 {
@@ -172,9 +176,9 @@ fn fmt_pct(v: f64) -> String {
 }
 
 /// Top 3 des valeurs pour une combinaison (élément, stat principale, sous-effet).
-/// Retourne un tableau de 3 tuples (valeur brute, texte affiché).
+/// Retourne un tableau de (valeur brute, texte affiché, seuil de coloration).
 /// `valeur = -1.0` et texte "—" si pas assez d'artefacts.
-fn top3_for(artifacts: &[Artifact], element: u8, main_id: i32, sub_id: i32) -> [(f64, String); 3] {
+fn top3_for(artifacts: &[Artifact], element: u8, main_id: i32, sub_id: i32) -> [AnalysisCell; 3] {
     let mut values: Vec<f64> = artifacts
         .iter()
         .filter(|a| a.element == element && a.main.first().copied().unwrap_or(0) == main_id)
@@ -188,12 +192,12 @@ fn top3_for(artifacts: &[Artifact], element: u8, main_id: i32, sub_id: i32) -> [
     values.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
     values.truncate(3);
     let mut out = [
-        (-1.0, "—".to_string()),
-        (-1.0, "—".to_string()),
-        (-1.0, "—".to_string()),
+        (-1.0, "—".to_string(), None),
+        (-1.0, "—".to_string(), None),
+        (-1.0, "—".to_string(), None),
     ];
     for (i, v) in values.iter().enumerate() {
-        out[i] = (*v, fmt_pct(*v));
+        out[i] = (*v, fmt_pct(*v), artifact_sub_effect_green_threshold(sub_id));
     }
     out
 }
@@ -201,29 +205,37 @@ fn top3_for(artifacts: &[Artifact], element: u8, main_id: i32, sub_id: i32) -> [
 /// Top 3 des valeurs pour une combinaison (type d'artefact, groupe de sous-effets 400-412).
 /// Filtre uniquement sur le `style` (1=Attaque, 2=Défense, 3=PV, 4=Support).
 /// Si plusieurs IDs du groupe sont présents sur un même artefact, retient la valeur maximale.
-/// Retourne un tableau de 3 tuples (valeur brute, texte affiché).
+/// Le seuil de chaque valeur suit l'ID du sous-effet qui l'a produite.
 /// `valeur = -1.0` et texte "—" si pas assez d'artefacts.
-fn top3_for_style(artifacts: &[Artifact], style: u8, sub_ids: &[i32]) -> [(f64, String); 3] {
-    let mut values: Vec<f64> = artifacts
+fn top3_for_style(artifacts: &[Artifact], style: u8, sub_ids: &[i32]) -> [AnalysisCell; 3] {
+    let mut values: Vec<(f64, i32)> = artifacts
         .iter()
         .filter(|a| a.style == style)
         .filter_map(|a| {
             a.subs
                 .iter()
-                .filter(|s| sub_ids.contains(&(s.first().copied().unwrap_or(0.0) as i32)))
-                .map(|s| s.get(1).copied().unwrap_or(0.0))
-                .reduce(f64::max)
+                .filter_map(|s| {
+                    let id = s.first().copied().unwrap_or(0.0) as i32;
+                    sub_ids
+                        .contains(&id)
+                        .then_some((s.get(1).copied().unwrap_or(0.0), id))
+                })
+                .max_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
         })
         .collect();
-    values.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+    values.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
     values.truncate(3);
     let mut out = [
-        (-1.0, "—".to_string()),
-        (-1.0, "—".to_string()),
-        (-1.0, "—".to_string()),
+        (-1.0, "—".to_string(), None),
+        (-1.0, "—".to_string(), None),
+        (-1.0, "—".to_string(), None),
     ];
-    for (i, v) in values.iter().enumerate() {
-        out[i] = (*v, fmt_pct(*v));
+    for (i, (value, sub_id)) in values.iter().enumerate() {
+        out[i] = (
+            *value,
+            fmt_pct(*value),
+            artifact_sub_effect_green_threshold(*sub_id),
+        );
     }
     out
 }
@@ -235,65 +247,56 @@ fn top3_for_attribute(
     element: u8,
     main_id: i32,
     sub_ids: &[i32],
-) -> [(f64, String); 3] {
-    let mut values: Vec<f64> = artifacts
+) -> [AnalysisCell; 3] {
+    let mut values: Vec<(f64, i32)> = artifacts
         .iter()
         .filter(|a| a.element == element && a.main.first().copied().unwrap_or(0) == main_id)
         .filter_map(|a| {
             a.subs
                 .iter()
-                .filter(|s| sub_ids.contains(&(s.first().copied().unwrap_or(0.0) as i32)))
-                .map(|s| s.get(1).copied().unwrap_or(0.0))
-                .reduce(f64::max)
+                .filter_map(|s| {
+                    let id = s.first().copied().unwrap_or(0.0) as i32;
+                    sub_ids
+                        .contains(&id)
+                        .then_some((s.get(1).copied().unwrap_or(0.0), id))
+                })
+                .max_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
         })
         .collect();
-    values.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+    values.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
     values.truncate(3);
     let mut out = [
-        (-1.0, "—".to_string()),
-        (-1.0, "—".to_string()),
-        (-1.0, "—".to_string()),
+        (-1.0, "—".to_string(), None),
+        (-1.0, "—".to_string(), None),
+        (-1.0, "—".to_string(), None),
     ];
-    for (i, v) in values.iter().enumerate() {
-        out[i] = (*v, fmt_pct(*v));
+    for (i, (value, sub_id)) in values.iter().enumerate() {
+        out[i] = (
+            *value,
+            fmt_pct(*value),
+            artifact_sub_effect_green_threshold(*sub_id),
+        );
     }
     out
 }
 
-/// Seuil à partir duquel une cellule est colorée en vert pour le tableau
-/// dégâts reçus (21% et plus).
-const GREEN_THRESHOLD_TAKEN: f64 = 21.0;
-
-/// Seuil à partir duquel une cellule est colorée en vert pour le tableau
-/// dégâts infligés (17% et plus).
-const GREEN_THRESHOLD_DEALT: f64 = 17.0;
-
-/// Style d'une cellule du tableau d'analyse : vert si valeur >= seuil.
-fn analysis_cell_style(value: f64, threshold: f64) -> &'static str {
-    if value >= threshold {
+/// Style d'une cellule du tableau d'analyse : vert si la valeur atteint son seuil configuré.
+fn analysis_cell_style(value: f64, threshold: Option<f64>) -> &'static str {
+    if threshold.is_some_and(|threshold| value >= threshold) {
         "padding:0.25rem 0.4rem; border-left:1px solid #eee; text-align:center; background:#c6f6d5; color:#22543d; font-weight:bold;"
     } else {
         "padding:0.25rem 0.4rem; border-left:1px solid #eee; text-align:center;"
     }
 }
 
-/// Style d'une cellule sans coloration (tableau par type d'artefact).
-fn type_cell_style() -> &'static str {
-    "padding:0.25rem 0.4rem; border-left:1px solid #eee; text-align:center;"
-}
-
 /// Construit le tableau d'analyse (Top 3 par stat principale × attribut × sous-effet).
 /// `subs` = liste des IDs de sous-effets à afficher en sous-colonnes.
 /// `green_threshold` = seuil à partir duquel une cellule est colorée en vert.
-fn analysis_table(
-    arts: Vec<Artifact>,
-    subs: &[(i32, &str)],
-    green_threshold: f64,
-) -> impl IntoView {
+fn analysis_table(arts: Vec<Artifact>, subs: &[(i32, &str)]) -> impl IntoView {
     // Pré-calcul : 9 lignes (3 stats × 3 tops).
     // rows: Vec<(label, Vec<Vec<(f64, String)>>>)
     //   index extérieur = élément (5), intérieur = sous-effet (5).
-    let rows: Vec<(&'static str, Vec<Vec<(f64, String)>>)> = {
+    let rows: Vec<(&'static str, Vec<Vec<AnalysisCell>>)> = {
         let mut v = Vec::new();
         for &(main_id, main_label) in ANALYSIS_MAIN_STATS {
             for rank in 0..3 {
@@ -308,7 +311,7 @@ fn analysis_table(
                     ("DÉF", 1) => "DÉF Top 2",
                     _ => "DÉF Top 3",
                 };
-                let cells: Vec<Vec<(f64, String)>> = ANALYSIS_ELEMENTS
+                let cells: Vec<Vec<AnalysisCell>> = ANALYSIS_ELEMENTS
                     .iter()
                     .map(|&(elem, _)| {
                         subs.iter()
@@ -358,9 +361,9 @@ fn analysis_table(
                     <tr style="border-bottom:1px solid #eee;">
                         <td style="padding:0.25rem 0.8rem 0.25rem 0; font-weight:bold; white-space:nowrap;">{*label}</td>
                         {cells.iter().flat_map(|elem_cells| {
-                            elem_cells.iter().map(|(val, text)| {
+                           elem_cells.iter().map(|(val, text, threshold)| {
                                 view! {
-                                    <td style=analysis_cell_style(*val, green_threshold)>{text.clone()}</td>
+                                    <td style=analysis_cell_style(*val, *threshold)>{text.clone()}</td>
                                 }
                             }).collect::<Vec<_>>()
                         }).collect_view()}
@@ -375,7 +378,7 @@ fn analysis_table(
 /// Construit le tableau d'analyse par attribut d'artefact.
 /// Lignes = groupes de sous-effets, colonnes = attribut × stat principale, cellules = Top 1/2/3.
 fn attribute_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
-    let rows: Vec<(String, Vec<[(f64, String); 3]>)> = ATTRIBUT_ANALYSIS_SUB_GROUPS
+    let rows: Vec<(String, Vec<[AnalysisCell; 3]>)> = ATTRIBUT_ANALYSIS_SUB_GROUPS
         .iter()
         .map(|&sub_ids| {
             let sub_label = type_analysis_sub_label(sub_ids);
@@ -427,9 +430,9 @@ fn attribute_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
                     <tr style="border-bottom:1px solid #eee;">
                         <td style="padding:0.25rem 0.8rem 0.25rem 0; font-weight:bold; white-space:nowrap;">{sub_label}</td>
                         {cells.iter().flat_map(|top3| {
-                            top3.iter().map(|(_val, text)| {
+                            top3.iter().map(|(value, text, threshold)| {
                                 view! {
-                                    <td style=type_cell_style()>{text.clone()}</td>
+                                    <td style=analysis_cell_style(*value, *threshold)>{text.clone()}</td>
                                 }
                             }).collect::<Vec<_>>()
                         }).collect_view()}
@@ -450,11 +453,11 @@ fn type_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
     // les 3 valeurs top (Top 1/2/3).
     // rows: Vec<(sub_label, Vec<[(f64, String); 3]>)>
     //   index extérieur = sous-effet, intérieur = type d'artefact
-    let rows: Vec<(String, Vec<[(f64, String); 3]>)> = TYPE_ANALYSIS_SUB_GROUPS
+    let rows: Vec<(String, Vec<[AnalysisCell; 3]>)> = TYPE_ANALYSIS_SUB_GROUPS
         .iter()
         .map(|&sub_ids| {
             let sub_label = type_analysis_sub_label(sub_ids);
-            let cells: Vec<[(f64, String); 3]> = TYPE_ANALYSIS_STYLES
+            let cells: Vec<[AnalysisCell; 3]> = TYPE_ANALYSIS_STYLES
                 .iter()
                 .map(|&(style, _)| top3_for_style(&arts, style, sub_ids))
                 .collect();
@@ -492,9 +495,9 @@ fn type_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
                     <tr style="border-bottom:1px solid #eee;">
                         <td style="padding:0.25rem 0.8rem 0.25rem 0; font-weight:bold; white-space:nowrap;">{sub_label}</td>
                         {cells.iter().flat_map(|top3| {
-                            top3.iter().map(|(_val, text)| {
+                            top3.iter().map(|(value, text, threshold)| {
                                 view! {
-                                    <td style=type_cell_style()>{text.clone()}</td>
+                                    <td style=analysis_cell_style(*value, *threshold)>{text.clone()}</td>
                                 }
                             }).collect::<Vec<_>>()
                         }).collect_view()}
@@ -685,7 +688,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                     </p>
                     {move || {
                         let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
-                        analysis_table(b.artifacts.clone(), DAMAGE_TAKEN_SUBS, GREEN_THRESHOLD_TAKEN).into_any()
+                        analysis_table(b.artifacts.clone(), DAMAGE_TAKEN_SUBS).into_any()
                     }}
                     <h3 style="margin-top:2rem;">"Analyse — Top 3 des artefacts (dégâts infligés élémentaires)"</h3>
                     <p style="color:#666; font-size:0.85rem; margin-top:0;">
@@ -693,7 +696,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                     </p>
                     {move || {
                         let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
-                        analysis_table(b.artifacts.clone(), DAMAGE_DEALT_SUBS, GREEN_THRESHOLD_DEALT).into_any()
+                        analysis_table(b.artifacts.clone(), DAMAGE_DEALT_SUBS).into_any()
                     }}
                     <h3 style="margin-top:2rem;">"Analyse — Top 3 par artefacts attributs"</h3>
                     <p style="color:#666; font-size:0.85rem; margin-top:0;">
@@ -763,9 +766,9 @@ mod tests {
         ];
 
         let top3 = top3_for_style(&arts, 1, &[402, 403, 410]);
-        assert_eq!(top3[0], (25.0, "25%".to_string()));
-        assert_eq!(top3[1], (22.0, "22%".to_string()));
-        assert_eq!(top3[2], (18.0, "18%".to_string()));
+        assert_eq!(top3[0], (25.0, "25%".to_string(), None));
+        assert_eq!(top3[1], (22.0, "22%".to_string(), None));
+        assert_eq!(top3[2], (18.0, "18%".to_string(), None));
     }
 
     #[test]
@@ -784,8 +787,16 @@ mod tests {
         arts[4].element = 1;
         arts[4].main = vec![100, 1000];
         let top3 = top3_for_attribute(&arts, 1, 101, &[402, 403, 410]);
-        assert_eq!(top3[0], (25.0, "25%".to_string()));
-        assert_eq!(top3[1], (22.0, "22%".to_string()));
-        assert_eq!(top3[2], (18.0, "18%".to_string()));
+        assert_eq!(top3[0], (25.0, "25%".to_string(), None));
+        assert_eq!(top3[1], (22.0, "22%".to_string(), None));
+        assert_eq!(top3[2], (18.0, "18%".to_string(), None));
+    }
+
+    #[test]
+    fn grouped_analysis_keeps_the_threshold_of_the_effect_with_the_top_value() {
+        let mut artifact = make_art(1, 1, vec![vec![300.0, 18.0], vec![305.0, 22.0]]);
+        artifact.element = 1;
+        let top3 = top3_for_attribute(&[artifact], 1, 101, &[300, 305]);
+        assert_eq!(top3[0], (22.0, "22%".to_string(), Some(21.0)));
     }
 }
