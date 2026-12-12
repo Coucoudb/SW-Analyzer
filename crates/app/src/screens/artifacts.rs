@@ -375,7 +375,7 @@ fn analysis_table(
 /// Construit le tableau d'analyse par attribut d'artefact.
 /// Lignes = groupes de sous-effets, colonnes = attribut × stat principale, cellules = Top 1/2/3.
 fn attribute_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
-    let rows: Vec<(String, Vec<[(f64, String); 3]>)> = TYPE_ANALYSIS_SUB_GROUPS
+    let rows: Vec<(String, Vec<[(f64, String); 3]>)> = ATTRIBUT_ANALYSIS_SUB_GROUPS
         .iter()
         .map(|&sub_ids| {
             let sub_label = type_analysis_sub_label(sub_ids);
