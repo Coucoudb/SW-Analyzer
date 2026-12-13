@@ -131,6 +131,45 @@ const TYPE_ANALYSIS_SUB_GROUPS: &[&[i32]] = &[
     &[221],
 ];
 
+/// Catégories du filtre d'analyse et IDs de sous-effets correspondants.
+const ANALYSIS_EFFECT_FILTERS: &[(&str, &[i32])] = &[
+    ("Tous les effets", &[]),
+    (
+        "Augmentation des dégâts",
+        &[
+            300, 301, 302, 303, 304, 400, 401, 410, 411, 222, 223, 225, 210,
+        ],
+    ),
+    ("Réduction des dégâts", &[305, 306, 307, 308, 309, 214]),
+    ("Augmentation des effets bénéfiques", &[206, 226]),
+    ("Augmentation des soins", &[404, 405, 406]),
+    ("Augmentation de la précision", &[407, 408, 409]),
+    ("Effet de dégâts supplémentaires", &[218, 219, 220, 221]),
+    (
+        "Autres effets",
+        &[
+            200, 201, 202, 203, 204, 205, 207, 208, 209, 211, 212, 213, 215, 216, 217, 402, 403,
+        ],
+    ),
+];
+fn analysis_groups_for_filter(groups: &[&[i32]], filter_index: usize) -> Vec<Vec<i32>> {
+    if filter_index == 0 {
+        return groups.iter().map(|group| group.to_vec()).collect();
+    }
+    let Some((_, filter_ids)) = ANALYSIS_EFFECT_FILTERS.get(filter_index) else {
+        return Vec::new();
+    };
+    groups
+        .iter()
+        .flat_map(|group| {
+            group
+                .iter()
+                .filter(|id| filter_ids.contains(id))
+                .map(|id| vec![*id])
+        })
+        .collect()
+}
+
 /// Libellé d'une ligne de sous-effet(s) pour le tableau d'analyse par type,
 /// dérivé de [`artifact_sub_effect_label`].
 fn type_analysis_sub_label(sub_ids: &[i32]) -> String {
@@ -291,20 +330,22 @@ fn analysis_cell_style(value: f64, threshold: Option<f64>) -> &'static str {
 
 /// Construit le tableau d'analyse par attribut d'artefact.
 /// Lignes = groupes de sous-effets, colonnes = attribut × stat principale, cellules = Top 1/2/3.
-fn attribute_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
-    let rows: Vec<(String, Vec<[AnalysisCell; 3]>)> = ATTRIBUT_ANALYSIS_SUB_GROUPS
-        .iter()
-        .map(|&sub_ids| {
-            let sub_label = type_analysis_sub_label(sub_ids);
-            let mut cells = Vec::with_capacity(ANALYSIS_ELEMENTS.len() * ANALYSIS_MAIN_STATS.len());
-            for &(element, _) in ANALYSIS_ELEMENTS {
-                for &(main_id, _) in ANALYSIS_MAIN_STATS {
-                    cells.push(top3_for_attribute(&arts, element, main_id, sub_ids));
+fn attribute_analysis_table(arts: Vec<Artifact>, filter_index: usize) -> impl IntoView {
+    let rows: Vec<(String, Vec<[AnalysisCell; 3]>)> =
+        analysis_groups_for_filter(ATTRIBUT_ANALYSIS_SUB_GROUPS, filter_index)
+            .iter()
+            .map(|sub_ids| {
+                let sub_label = type_analysis_sub_label(sub_ids);
+                let mut cells =
+                    Vec::with_capacity(ANALYSIS_ELEMENTS.len() * ANALYSIS_MAIN_STATS.len());
+                for &(element, _) in ANALYSIS_ELEMENTS {
+                    for &(main_id, _) in ANALYSIS_MAIN_STATS {
+                        cells.push(top3_for_attribute(&arts, element, main_id, sub_ids));
+                    }
                 }
-            }
             (sub_label, cells)
-        })
-        .collect();
+            })
+            .collect();
     view! {
         <table style="border-collapse:collapse; font-size:0.85rem; margin-top:0.5rem;">
             <thead>
@@ -362,25 +403,26 @@ fn attribute_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
 /// Lignes = sous-effets 400-412 (#402/#403/#410 fusionnés), colonnes = type × stat principale,
 /// cellules = Top 1/2/3.
 /// chacune contenant 3 sous-cellules (Top 1, Top 2, Top 3).
-fn type_analysis_table(arts: Vec<Artifact>) -> impl IntoView {
+fn type_analysis_table(arts: Vec<Artifact>, filter_index: usize) -> impl IntoView {
     // pour chaque stat principale, les 3 valeurs top (Top 1/2/3).
     // rows: Vec<(sub_label, Vec<[AnalysisCell; 3]>)>
     //   index extérieur = sous-effet, intérieur = type × stat principale
     //   index extérieur = sous-effet, intérieur = type d'artefact
-    let rows: Vec<(String, Vec<[AnalysisCell; 3]>)> = TYPE_ANALYSIS_SUB_GROUPS
-        .iter()
-        .map(|&sub_ids| {
-            let sub_label = type_analysis_sub_label(sub_ids);
-            let mut cells =
-                Vec::with_capacity(TYPE_ANALYSIS_STYLES.len() * ANALYSIS_MAIN_STATS.len());
-            for &(style, _) in TYPE_ANALYSIS_STYLES {
-                for &(main_id, _) in ANALYSIS_MAIN_STATS {
-                    cells.push(top3_for_style(&arts, style, main_id, sub_ids));
+    let rows: Vec<(String, Vec<[AnalysisCell; 3]>)> =
+        analysis_groups_for_filter(TYPE_ANALYSIS_SUB_GROUPS, filter_index)
+            .iter()
+            .map(|sub_ids| {
+                let sub_label = type_analysis_sub_label(sub_ids);
+                let mut cells =
+                    Vec::with_capacity(TYPE_ANALYSIS_STYLES.len() * ANALYSIS_MAIN_STATS.len());
+                for &(style, _) in TYPE_ANALYSIS_STYLES {
+                    for &(main_id, _) in ANALYSIS_MAIN_STATS {
+                        cells.push(top3_for_style(&arts, style, main_id, sub_ids));
+                    }
                 }
-            }
             (sub_label, cells)
-        })
-        .collect();
+            })
+            .collect();
 
     view! {
         <table style="border-collapse:collapse; font-size:0.85rem; margin-top:0.5rem;">
@@ -448,6 +490,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
     let filter_style = RwSignal::new(0u8);
     // 0 = tous, 1 = PV, 2 = ATQ, 3 = DÉF
     let filter_main = RwSignal::new(0u8);
+    let filter_effect_category = RwSignal::new(0usize);
 
     view! {
         <section>
@@ -611,13 +654,22 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                     }}
                 }.into_any(),
                 InventoryTab::Analyse => view! {
+                    <label>"Filtrer les effets "
+                        <select on:change=move |ev| {
+                            filter_effect_category.set(event_target_value(&ev).parse().unwrap_or(0));
+                        }>
+                            {ANALYSIS_EFFECT_FILTERS.iter().enumerate().map(|(index, (label, _))| view! {
+                                <option value=index.to_string()>{*label}</option>
+                            }).collect_view()}
+                        </select>
+                    </label>
                     <h3 style="margin-top:2rem;">"Analyse — Top 3 par artefacts attributs"</h3>
                     <p style="color:#666; font-size:0.85rem; margin-top:0;">
                         "Pour chaque artefact d'attribut et chaque sous-effet, les 3 meilleures valeurs (Top 1/2/3)."
                     </p>
                     {move || {
                         let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
-                        attribute_analysis_table(b.artifacts.clone()).into_any()
+                        attribute_analysis_table(b.artifacts.clone(), filter_effect_category.get()).into_any()
                     }}
                     <h3 style="margin-top:2rem;">"Analyse — Top 3 par type d'artefact"</h3>
                     <p style="color:#666; font-size:0.85rem; margin-top:0;">
@@ -625,7 +677,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                     </p>
                     {move || {
                         let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
-                        type_analysis_table(b.artifacts.clone()).into_any()
+                        type_analysis_table(b.artifacts.clone(), filter_effect_category.get()).into_any()
                     }}
                 }.into_any(),
             }}
@@ -650,6 +702,76 @@ mod tests {
             locked: false,
             equipped_on: None,
         }
+    }
+
+    #[test]
+    fn analysis_filter_splits_merged_groups_by_effect_category() {
+        let damage_increase = ANALYSIS_EFFECT_FILTERS
+            .iter()
+            .position(|(label, _)| *label == "Augmentation des dégâts")
+            .unwrap();
+        let beneficial_effects = ANALYSIS_EFFECT_FILTERS
+            .iter()
+            .position(|(label, _)| *label == "Augmentation des effets bénéfiques")
+            .unwrap();
+        let other_effects = ANALYSIS_EFFECT_FILTERS
+            .iter()
+            .position(|(label, _)| *label == "Autres effets")
+            .unwrap();
+        assert_eq!(
+            analysis_groups_for_filter(ATTRIBUT_ANALYSIS_SUB_GROUPS, damage_increase)
+                .iter()
+                .filter(|group| [208, 209, 225].iter().any(|id| group.contains(id)))
+                .cloned()
+                .collect::<Vec<_>>(),
+            vec![vec![225]]
+        );
+        assert_eq!(
+            analysis_groups_for_filter(ATTRIBUT_ANALYSIS_SUB_GROUPS, other_effects)
+                .iter()
+                .filter(|group| [208, 209, 225].iter().any(|id| group.contains(id)))
+                .cloned()
+                .collect::<Vec<_>>(),
+            vec![vec![208], vec![209]]
+        );
+        assert_eq!(
+            analysis_groups_for_filter(ATTRIBUT_ANALYSIS_SUB_GROUPS, beneficial_effects)
+                .iter()
+                .filter(|group| [204, 205, 226].iter().any(|id| group.contains(id)))
+                .cloned()
+                .collect::<Vec<_>>(),
+            vec![vec![226]]
+        );
+        assert_eq!(
+            analysis_groups_for_filter(ATTRIBUT_ANALYSIS_SUB_GROUPS, other_effects)
+                .iter()
+                .filter(|group| [204, 205, 226].iter().any(|id| group.contains(id)))
+                .cloned()
+                .collect::<Vec<_>>(),
+            vec![vec![204], vec![205]]
+        );
+        assert_eq!(
+            analysis_groups_for_filter(TYPE_ANALYSIS_SUB_GROUPS, damage_increase)
+                .iter()
+                .filter(|group| [402, 403, 410].iter().any(|id| group.contains(id)))
+                .cloned()
+                .collect::<Vec<_>>(),
+            vec![vec![410]]
+        );
+        assert_eq!(
+            analysis_groups_for_filter(TYPE_ANALYSIS_SUB_GROUPS, other_effects)
+                .iter()
+                .filter(|group| [402, 403, 410].iter().any(|id| group.contains(id)))
+                .cloned()
+                .collect::<Vec<_>>(),
+            vec![vec![402], vec![403]]
+        );
+        assert_eq!(
+            analysis_groups_for_filter(ATTRIBUT_ANALYSIS_SUB_GROUPS, 0)
+                .iter()
+                .find(|group| group.contains(&225)),
+            Some(&vec![208, 209, 225])
+        );
     }
 
     #[test]
