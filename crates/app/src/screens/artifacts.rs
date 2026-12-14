@@ -787,7 +787,7 @@ mod tests {
             type_analysis_sub_label(&[411]),
             "#411 Dgts Crit 1re attaque"
         );
-        assert_eq!(type_analysis_sub_label(&[412]), "#412");
+        assert_eq!(type_analysis_sub_label(&[412]), "#412 Effet d'artefact inconnu");
     }
 
     #[test]

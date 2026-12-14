@@ -10,8 +10,6 @@
 //! Chaque fonction retourne un libellé court en français ; l'ID inconnu
 //! retombe sur `"Effet #<id>"` pour ne jamais masquer l'information brute.
 
-use model::StatType;
-
 // ---------------------------------------------------------------------------
 // Artefacts
 // ---------------------------------------------------------------------------
@@ -205,15 +203,24 @@ pub fn format_artifact_main(main: &[i32]) -> String {
 // Reliques
 // ---------------------------------------------------------------------------
 
-/// Libellé d'un effet de relique. Les IDs `1-12` sont les stats de base
-/// (identiques aux runes, cf. [`StatType`]) ; les IDs `300+` sont des bonus
-/// de compétence propres aux reliques.
-pub fn relic_effect_label(id: i32) -> &'static str {
+/// Libellé de l'effet **principal** d'une relique (`pri_effect[0]`).
+///
+/// En main, seules les stats en pourcentage existent : `100/101/102` = PV%/ATQ%/DEF%.
+pub fn relic_main_effect_label(id: i32) -> &'static str {
     match id {
         100 => "PV %",
         101 => "ATQ %",
         102 => "DEF %",
-        // stats secondaire
+        _ => "Effet principal de relique inconnu",
+    }
+}
+
+/// Libellé d'un **sous-effet** de relique (`sec_effect[0]`).
+///
+/// Les IDs `1-15` sont les effets spéciaux de relique (bonus de compétence,
+/// conditions de début de combat, etc.).
+pub fn relic_sub_effect_label(id: i32) -> &'static str {
+    match id {
         1 => "Dgts infligés +1% de l'ATQ au début du combat",
         2 => "",
         3 => "Dgts infligés +1% du max des PV au début du combat",
@@ -221,24 +228,67 @@ pub fn relic_effect_label(id: i32) -> &'static str {
         5 => "Dgts reçus -1% de DEF au début du combat",
         6 => "Dgts reçus -1% du max des PV au début du combat",
         7 => "ATQ +2% de la VIT au début du combat",
-        _ => "Effet de relique inconnu",
+        8..=15 => "Sous-effet de relique inconnu",
+        _ => "Sous-effet de relique inconnu",
     }
 }
 
-/// Indique si l'ID de relique représente une valeur en pourcentage.
-pub fn relic_effect_is_pct(id: i32) -> bool {
-    matches!(StatType::from(id as u8), t if t.is_percent()) || (300..=399).contains(&id)
+/// Libellé du **type** de relique (`kind` / `type` dans SWEX), de 1 à 6.
+pub fn relic_type_label(kind: u8) -> &'static str {
+    match kind {
+        1 => "Conquest",
+        2 => "Resolute",
+        3 => "Valiant",
+        4 => "Timeless",
+        5 => "Primal",
+        6 => "Restore",
+        _ => "Type inconnu",
+    }
 }
 
-/// Formate un effet de relique : `#2 = 20% — PV +%`.
+/// Indique si l'ID de sous-effet de relique représente une valeur en pourcentage.
+pub fn relic_sub_is_pct(id: i32) -> bool {
+    matches!(id, 1 | 3 | 5 | 6 | 7)
+}
+
+/// Indique si l'ID d'effet principal de relique représente une valeur en pourcentage.
+/// Tous les effets principaux (100/101/102) sont en %.
+pub fn relic_main_is_pct(_id: i32) -> bool {
+    true
+}
+
+/// Formate un effet de relique générique (alias de [`format_relic_sub`]).
 pub fn format_relic_effect(effect: &[i32]) -> String {
-    let id = effect.first().copied().unwrap_or(0);
-    let val = effect.get(1).copied().unwrap_or(0);
+    format_relic_sub(effect)
+}
+
+/// Formate l'effet **principal** d'une relique : `#100 = 40% — PV %`.
+pub fn format_relic_main(main: &[i32]) -> String {
+    let id = main.first().copied().unwrap_or(0);
+    let val = main.get(1).copied().unwrap_or(0);
     if id == 0 && val == 0 {
         return "—".to_string();
     }
-    let label = relic_effect_label(id);
-    let is_pct = relic_effect_is_pct(id);
+    let label = relic_main_effect_label(id);
+    let is_pct = relic_main_is_pct(id);
+    format!(
+        "#{} = {}{} — {}",
+        id,
+        val,
+        if is_pct { "%" } else { "" },
+        label
+    )
+}
+
+/// Formate le **sous-effet** d'une relique : `#1 = 4% — Dgts infligés +1% de l'ATQ…`.
+pub fn format_relic_sub(sub: &[i32]) -> String {
+    let id = sub.first().copied().unwrap_or(0);
+    let val = sub.get(1).copied().unwrap_or(0);
+    if id == 0 && val == 0 {
+        return "—".to_string();
+    }
+    let label = relic_sub_effect_label(id);
+    let is_pct = relic_sub_is_pct(id);
     format!(
         "#{} = {}{} — {}",
         id,
@@ -260,7 +310,8 @@ mod tests {
     fn artifact_sub_effect_green_thresholds_are_configured_by_id() {
         assert_eq!(artifact_sub_effect_green_threshold(300), Some(17.0));
         assert_eq!(artifact_sub_effect_green_threshold(309), Some(21.0));
-        assert_eq!(artifact_sub_effect_green_threshold(206), None);
+        assert_eq!(artifact_sub_effect_green_threshold(206), Some(21.0));
+        assert_eq!(artifact_sub_effect_green_threshold(999), None);
     }
 
     #[test]
@@ -287,7 +338,7 @@ mod tests {
         );
         assert_eq!(
             format_artifact_sub(223, 15.0),
-            "#223 = 15% — D.Crit suiv. maqu. état PV"
+            "#223 = 15% — D.Crit suiv. mauv. état PV"
         );
         assert_eq!(
             format_artifact_sub(221, 101.0),
@@ -346,18 +397,69 @@ mod tests {
     }
 
     #[test]
-    fn relic_labels_stats_and_special() {
-        assert_eq!(relic_effect_label(2), "PV +%");
-        assert_eq!(relic_effect_label(8), "VIT +");
-        assert!(relic_effect_is_pct(2));
-        assert!(!relic_effect_is_pct(1));
-        assert!(!relic_effect_is_pct(8));
+    fn relic_main_labels() {
+        assert_eq!(relic_main_effect_label(100), "PV %");
+        assert_eq!(relic_main_effect_label(101), "ATQ %");
+        assert_eq!(relic_main_effect_label(102), "DEF %");
+        assert_eq!(relic_main_effect_label(999), "Effet principal de relique inconnu");
     }
 
     #[test]
-    fn format_relic_effect_full() {
-        assert_eq!(format_relic_effect(&[2, 20]), "#2 = 20% — PV +%");
-        assert_eq!(format_relic_effect(&[8, 12]), "#8 = 12 — VIT +");
+    fn relic_sub_labels_1_to_7() {
+        assert_eq!(relic_sub_effect_label(1), "Dgts infligés +1% de l'ATQ au début du combat");
+        assert_eq!(relic_sub_effect_label(2), "");
+        assert_eq!(relic_sub_effect_label(3), "Dgts infligés +1% du max des PV au début du combat");
+        assert_eq!(relic_sub_effect_label(4), "Dgts reçus -1M de l'ATQ au début du combat");
+        assert_eq!(relic_sub_effect_label(5), "Dgts reçus -1% de DEF au début du combat");
+        assert_eq!(relic_sub_effect_label(6), "Dgts reçus -1% du max des PV au début du combat");
+        assert_eq!(relic_sub_effect_label(7), "ATQ +2% de la VIT au début du combat");
+        assert_eq!(relic_sub_effect_label(15), "Sous-effet de relique inconnu");
+    }
+
+    #[test]
+    fn relic_type_labels_1_to_6() {
+        assert_eq!(relic_type_label(1), "Conquest");
+        assert_eq!(relic_type_label(2), "Resolute");
+        assert_eq!(relic_type_label(3), "Valiant");
+        assert_eq!(relic_type_label(4), "Timeless");
+        assert_eq!(relic_type_label(5), "Primal");
+        assert_eq!(relic_type_label(6), "Restore");
+        assert_eq!(relic_type_label(0), "Type inconnu");
+        assert_eq!(relic_type_label(9), "Type inconnu");
+    }
+
+    #[test]
+    fn relic_sub_is_pct_detection() {
+        assert!(relic_sub_is_pct(1));
+        assert!(!relic_sub_is_pct(2));
+        assert!(relic_sub_is_pct(3));
+        assert!(relic_sub_is_pct(5));
+        assert!(relic_sub_is_pct(6));
+        assert!(relic_sub_is_pct(7));
+        assert!(!relic_sub_is_pct(4));
+    }
+
+    #[test]
+    fn format_relic_main_and_sub() {
+        assert_eq!(format_relic_main(&[100, 40]), "#100 = 40% — PV %");
+        assert_eq!(format_relic_main(&[101, 30]), "#101 = 30% — ATQ %");
+        assert_eq!(format_relic_main(&[102, 25]), "#102 = 25% — DEF %");
+        assert_eq!(format_relic_main(&[0, 0]), "—");
+        assert_eq!(format_relic_main(&[]), "—");
+        assert_eq!(
+            format_relic_sub(&[1, 4]),
+            "#1 = 4% — Dgts infligés +1% de l'ATQ au début du combat"
+        );
+        assert_eq!(format_relic_sub(&[4, 12]), "#4 = 12 — Dgts reçus -1M de l'ATQ au début du combat");
+        assert_eq!(format_relic_sub(&[7, 10]), "#7 = 10% — ATQ +2% de la VIT au début du combat");
+        assert_eq!(format_relic_sub(&[0, 0]), "—");
+        assert_eq!(format_relic_sub(&[]), "—");
+    }
+
+    #[test]
+    fn format_relic_effect_delegates_to_sub() {
+        assert_eq!(format_relic_effect(&[2, 20]), "#2 = 20 — ");
+        assert_eq!(format_relic_effect(&[1, 5]), "#1 = 5% — Dgts infligés +1% de l'ATQ au début du combat");
         assert_eq!(format_relic_effect(&[0, 0]), "—");
         assert_eq!(format_relic_effect(&[]), "—");
     }

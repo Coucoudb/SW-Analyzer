@@ -7,19 +7,24 @@ use leptos::prelude::*;
 use model::Relic;
 use std::collections::{HashMap, HashSet};
 
-use super::effects::{format_relic_effect, relic_effect_label};
+use super::effects::{
+    format_relic_main, format_relic_sub, relic_main_effect_label, relic_sub_effect_label,
+    relic_type_label,
+};
 use super::helpers::monster_name;
 use crate::state::AppState;
 
-/// Liste triée des IDs d'effets de relique connus (pour le tableau de
-/// signification repliable affiché en haut de l'écran).
-const RELIC_EFFECT_IDS: &[i32] = &[
-    1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 300, 301, 302, 303, 310, 311, 320, 321, 330, 331, 332,
-];
+/// Liste triée des IDs d'effet principal de relique (100/101/102 = PV%/ATQ%/DEF%).
+const RELIC_MAIN_IDS: &[i32] = &[100, 101, 102];
+
+/// Liste triée des IDs de sous-effets de relique (1-15).
+const RELIC_SUB_IDS: &[i32] = &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+
+/// Liste des types de relique (kind 1-6).
+const RELIC_TYPE_IDS: &[u8] = &[1, 2, 3, 4, 5, 6];
 
 /// Filtre par stat principale de la relique.
-/// 0 = toutes, 1 = PV%, 2 = ATQ%, 3 = DEF% (IDs de relique 100/101/102 ou
-/// équivalents en pourcentage via [`StatType`]).
+/// 0 = toutes, 1 = PV%, 2 = ATQ%, 3 = DEF% (IDs de relique 100/101/102).
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum MainStatFilter {
     #[default]
@@ -52,12 +57,46 @@ impl MainStatFilter {
     fn matches(self, r: &Relic) -> bool {
         match self {
             MainStatFilter::Toutes => true,
-            // ID 100/101/102 = PV%/ATQ%/DEF% en flat-pourcent des reliques,
-            // et les IDs de stat en % (2=PV%, 3=ATQ%, 4=DEF% via StatType).
-            MainStatFilter::PvPct => matches!(r.main.first(), Some(100) | Some(2)),
-            MainStatFilter::AtqPct => matches!(r.main.first(), Some(101) | Some(3)),
-            MainStatFilter::DefPct => matches!(r.main.first(), Some(102) | Some(4)),
+            MainStatFilter::PvPct => matches!(r.main.first(), Some(100)),
+            MainStatFilter::AtqPct => matches!(r.main.first(), Some(101)),
+            MainStatFilter::DefPct => matches!(r.main.first(), Some(102)),
         }
+    }
+}
+
+/// Filtre par type de relique (kind 1-6 : Conquest, Resolute, …).
+/// 0 = tous.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum TypeFilter {
+    #[default]
+    Tous = 0,
+    Conquest = 1,
+    Resolute = 2,
+    Valiant = 3,
+    Timeless = 4,
+    Primal = 5,
+    Restore = 6,
+}
+
+impl TypeFilter {
+    fn from_u8(v: u8) -> Self {
+        match v {
+            1 => TypeFilter::Conquest,
+            2 => TypeFilter::Resolute,
+            3 => TypeFilter::Valiant,
+            4 => TypeFilter::Timeless,
+            5 => TypeFilter::Primal,
+            6 => TypeFilter::Restore,
+            _ => TypeFilter::Tous,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        relic_type_label(self as u8)
+    }
+
+    fn matches(self, r: &Relic) -> bool {
+        self as u8 == 0 || r.kind == self as u8
     }
 }
 
@@ -65,6 +104,7 @@ impl MainStatFilter {
 pub fn RelicsScreen(state: AppState) -> impl IntoView {
     let bx = state.box_;
     let main_filter = RwSignal::new(0u8);
+    let type_filter = RwSignal::new(0u8);
     view! {
         <section>
             <h2>"Reliques"</h2>
@@ -72,25 +112,76 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
                 <summary style="cursor:pointer; font-weight:bold;">
                     "Tableau des significations des IDs d'effets (reliques)"
                 </summary>
-                <table style="border-collapse:collapse; margin-top:0.5rem;">
-                    <thead>
-                        <tr style="text-align:left; border-bottom:1px solid #ccc;">
-                            <th style="padding-right:1rem;">"ID"</th><th>"Signification"</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                    {RELIC_EFFECT_IDS.iter().map(|id| view! {
-                        <tr style="border-bottom:1px solid #eee;">
-                            <td><code>{format!("#{}", id)}</code></td>
-                            <td>{relic_effect_label(*id)}</td>
-                        </tr>
-                    }).collect_view()}
-                    </tbody>
-                </table>
+                <div style="display:flex; gap:2rem; flex-wrap:wrap; margin-top:0.5rem;">
+                    <div>
+                        <h3 style="margin:0.25rem 0; font-size:0.9rem;">"Effet principal"</h3>
+                        <table style="border-collapse:collapse;">
+                            <thead>
+                                <tr style="text-align:left; border-bottom:1px solid #ccc;">
+                                    <th style="padding-right:1rem;">"ID"</th><th>"Signification"</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            {RELIC_MAIN_IDS.iter().map(|id| view! {
+                                <tr style="border-bottom:1px solid #eee;">
+                                    <td><code>{format!("#{}", id)}</code></td>
+                                    <td>{relic_main_effect_label(*id)}</td>
+                                </tr>
+                            }).collect_view()}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div>
+                        <h3 style="margin:0.25rem 0; font-size:0.9rem;">"Sous-effets"</h3>
+                        <table style="border-collapse:collapse;">
+                            <thead>
+                                <tr style="text-align:left; border-bottom:1px solid #ccc;">
+                                    <th style="padding-right:1rem;">"ID"</th><th>"Signification"</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            {RELIC_SUB_IDS.iter().map(|id| view! {
+                                <tr style="border-bottom:1px solid #eee;">
+                                    <td><code>{format!("#{}", id)}</code></td>
+                                    <td>{relic_sub_effect_label(*id)}</td>
+                                </tr>
+                            }).collect_view()}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div>
+                        <h3 style="margin:0.25rem 0; font-size:0.9rem;">"Types de relique"</h3>
+                        <table style="border-collapse:collapse;">
+                            <thead>
+                                <tr style="text-align:left; border-bottom:1px solid #ccc;">
+                                    <th style="padding-right:1rem;">"ID"</th><th>"Type"</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            {RELIC_TYPE_IDS.iter().map(|id| view! {
+                                <tr style="border-bottom:1px solid #eee;">
+                                    <td><code>{*id}</code></td>
+                                    <td>{relic_type_label(*id)}</td>
+                                </tr>
+                            }).collect_view()}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </details>
 
-            // Filtre par stat principale
+            // Filtres par type et stat principale
             <div style="margin-bottom:1rem; display:flex; gap:1rem; align-items:end;">
+                <label>"Type "
+                    <select on:change=move |ev| {
+                        type_filter.set(event_target_value(&ev).parse().unwrap_or(0));
+                    }>
+                        <option value="0" selected>"Tous"</option>
+                        {RELIC_TYPE_IDS.iter().map(|id| view! {
+                            <option value=id.to_string()>{relic_type_label(*id)}</option>
+                        }).collect_view()}
+                    </select>
+                </label>
                 <label>"Stat principale "
                     <select on:change=move |ev| {
                         main_filter.set(event_target_value(&ev).parse().unwrap_or(0));
@@ -106,12 +197,14 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
             {move || {
                 let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
                 let f = MainStatFilter::from_u8(main_filter.get());
+                let tf = TypeFilter::from_u8(type_filter.get());
                 // Dedup by relic id, keep first occurrence.
                 let mut seen = HashSet::new();
                 let relics: Vec<Relic> = b.relics
                     .iter()
                     .filter(|r| seen.insert(r.id))
                     .filter(|r| f.matches(r))
+                    .filter(|r| tf.matches(r))
                     .cloned()
                     .collect();
                 let total = relics.len();
@@ -126,7 +219,8 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
                 view! {
                     <p style="color:#666">
                         {total} " relique(s) — " {equipped_count} " équipée(s), " {total - equipped_count} " en inventaire"
-                        {if f.label() != "Toutes" { format!(" (filtre {})", f.label()) } else { String::new() }}
+                        {if tf.label() != "Tous" { format!(" (type {})", tf.label()) } else { String::new() }}
+                        {if f.label() != "Toutes" { format!(" (stat {})", f.label()) } else { String::new() }}
                     </p>
                     <table style="border-collapse:collapse; width:100%; font-size:0.85rem;">
                         <thead>
@@ -158,12 +252,13 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
                                         .collect::<Vec<_>>()
                                         .join(", ")
                                 };
-                                let main = format_relic_effect(&r.main);
-                                let sub = format_relic_effect(&r.sub);
+                                let main = format_relic_main(&r.main);
+                                let sub = format_relic_sub(&r.sub);
+                                let type_lbl = relic_type_label(r.kind);
                                 view! {
                                     <tr style="border-bottom:1px solid #eee;">
                                         <td><code style="font-size:0.75rem">{r.id}</code></td>
-                                        <td>{r.kind}</td>
+                                        <td>{type_lbl}</td>
                                         <td>"+" {r.level}</td>
                                         <td>{main}</td>
                                         <td>{sub}</td>
