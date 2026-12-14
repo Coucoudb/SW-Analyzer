@@ -233,22 +233,28 @@ pub fn relic_sub_effect_label(id: i32) -> &'static str {
     }
 }
 
-/// Libellé du **type** de relique (`kind` / `type` dans SWEX), de 1 à 6.
-pub fn relic_type_label(kind: u8) -> &'static str {
+/// Libellé du **type** de relique (`kind` / `type` dans SWEX).
+///
+/// Les types 1-6 sont les reliques « classiques » (Conquest, Resolute, …) ;
+/// les autres valeurs (7-14+) retombent sur `Type #<n>`.
+pub fn relic_type_label(kind: u8) -> String {
     match kind {
-        1 => "Conquest",
-        2 => "Resolute",
-        3 => "Valiant",
-        4 => "Timeless",
-        5 => "Primal",
-        6 => "Restore",
-        _ => "Type inconnu",
+        1 => "Conquest".to_string(),
+        2 => "Resolute".to_string(),
+        3 => "Valiant".to_string(),
+        4 => "Timeless".to_string(),
+        5 => "Primal".to_string(),
+        6 => "Restore".to_string(),
+        other => format!("Type #{other}"),
     }
 }
 
 /// Indique si l'ID de sous-effet de relique représente une valeur en pourcentage.
-pub fn relic_sub_is_pct(id: i32) -> bool {
-    matches!(id, 1 | 3 | 5 | 6 | 7)
+///
+/// Aucun des sous-effets 1-15 n'est un % : ce sont des valeurs brutes
+/// (ex. `sec_effect: [4, 1500, 1]` = 1500 flat).
+pub fn relic_sub_is_pct(_id: i32) -> bool {
+    false
 }
 
 /// Indique si l'ID d'effet principal de relique représente une valeur en pourcentage.
@@ -417,41 +423,60 @@ mod tests {
     }
 
     #[test]
-    fn relic_type_labels_1_to_6() {
+    fn relic_type_labels_1_to_6_and_fallback() {
         assert_eq!(relic_type_label(1), "Conquest");
         assert_eq!(relic_type_label(2), "Resolute");
         assert_eq!(relic_type_label(3), "Valiant");
         assert_eq!(relic_type_label(4), "Timeless");
         assert_eq!(relic_type_label(5), "Primal");
         assert_eq!(relic_type_label(6), "Restore");
-        assert_eq!(relic_type_label(0), "Type inconnu");
-        assert_eq!(relic_type_label(9), "Type inconnu");
+        // Types observés dans de vrais exports SWEX, au-delà de 6.
+        assert_eq!(relic_type_label(14), "Type #14");
+        assert_eq!(relic_type_label(0), "Type #0");
+        assert_eq!(relic_type_label(99), "Type #99");
     }
 
     #[test]
-    fn relic_sub_is_pct_detection() {
-        assert!(relic_sub_is_pct(1));
-        assert!(!relic_sub_is_pct(2));
-        assert!(relic_sub_is_pct(3));
-        assert!(relic_sub_is_pct(5));
-        assert!(relic_sub_is_pct(6));
-        assert!(relic_sub_is_pct(7));
-        assert!(!relic_sub_is_pct(4));
+    fn relic_sub_is_pct_is_always_false() {
+        // Aucun sous-effet de relique n'est un % : ce sont des valeurs brutes.
+        for id in 1..=15 {
+            assert!(!relic_sub_is_pct(id), "id {id} ne doit pas être %");
+        }
     }
 
     #[test]
     fn format_relic_main_and_sub() {
-        assert_eq!(format_relic_main(&[100, 40]), "#100 = 40% — PV %");
-        assert_eq!(format_relic_main(&[101, 30]), "#101 = 30% — ATQ %");
-        assert_eq!(format_relic_main(&[102, 25]), "#102 = 25% — DEF %");
+        // Main : toujours en % (100/101/102).
+        assert_eq!(format_relic_main(&[100, 8]), "#100 = 8% — PV %");
+        assert_eq!(format_relic_main(&[101, 7]), "#101 = 7% — ATQ %");
+        assert_eq!(format_relic_main(&[102, 10]), "#102 = 10% — DEF %");
         assert_eq!(format_relic_main(&[0, 0]), "—");
         assert_eq!(format_relic_main(&[]), "—");
+        // Sous-effets : valeurs brutes, jamais de % (exemples issus d'un vrai SWEX).
         assert_eq!(
-            format_relic_sub(&[1, 4]),
-            "#1 = 4% — Dgts infligés +1% de l'ATQ au début du combat"
+            format_relic_sub(&[14, 250, 2]),
+            "#14 = 250 — Sous-effet de relique inconnu"
         );
-        assert_eq!(format_relic_sub(&[4, 12]), "#4 = 12 — Dgts reçus -1M de l'ATQ au début du combat");
-        assert_eq!(format_relic_sub(&[7, 10]), "#7 = 10% — ATQ +2% de la VIT au début du combat");
+        assert_eq!(
+            format_relic_sub(&[4, 1500, 1]),
+            "#4 = 1500 — Dgts reçus -1M de l'ATQ au début du combat"
+        );
+        assert_eq!(
+            format_relic_sub(&[3, 27000, 1]),
+            "#3 = 27000 — Dgts infligés +1% du max des PV au début du combat"
+        );
+        assert_eq!(
+            format_relic_sub(&[1, 2000, 1]),
+            "#1 = 2000 — Dgts infligés +1% de l'ATQ au début du combat"
+        );
+        assert_eq!(
+            format_relic_sub(&[6, 18000, 1]),
+            "#6 = 18000 — Dgts reçus -1% du max des PV au début du combat"
+        );
+        assert_eq!(
+            format_relic_sub(&[5, 1500, 1]),
+            "#5 = 1500 — Dgts reçus -1% de DEF au début du combat"
+        );
         assert_eq!(format_relic_sub(&[0, 0]), "—");
         assert_eq!(format_relic_sub(&[]), "—");
     }
@@ -459,7 +484,10 @@ mod tests {
     #[test]
     fn format_relic_effect_delegates_to_sub() {
         assert_eq!(format_relic_effect(&[2, 20]), "#2 = 20 — ");
-        assert_eq!(format_relic_effect(&[1, 5]), "#1 = 5% — Dgts infligés +1% de l'ATQ au début du combat");
+        assert_eq!(
+            format_relic_effect(&[1, 2000]),
+            "#1 = 2000 — Dgts infligés +1% de l'ATQ au début du combat"
+        );
         assert_eq!(format_relic_effect(&[0, 0]), "—");
         assert_eq!(format_relic_effect(&[]), "—");
     }

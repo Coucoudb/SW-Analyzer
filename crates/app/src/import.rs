@@ -66,7 +66,7 @@ fn read_and_parse(state: AppState, file: web_sys::File) {
         let bytes = array_buffer_to_vec(&buf);
         match PlayerBox::from_swx_bytes(&bytes) {
             Ok(bx) => {
-                leptos::logging::log!("SWEX importé : {} monstres, {} runes, {} artefacts ({})", bx.monsters.len(), bx.runes.len(), bx.artifacts.len(), name_in_log);
+                leptos::logging::log!("SWEX importé : {} monstres, {} runes, {} artefacts, {} reliques ({})", bx.monsters.len(), bx.runes.len(), bx.artifacts.len(), bx.relics.len(), name_in_log);
                 // set_box() switches screen to Profil. Wrap it in
                 // queueMicrotask so it runs as a plain JS microtask: in a
                 // +atomics build, any leptos reactive update that internally
