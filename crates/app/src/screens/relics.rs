@@ -198,10 +198,13 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
                 let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
                 let f = MainStatFilter::from_u8(main_filter.get());
                 let tf = TypeFilter::from_u8(type_filter.get());
+                // Focus sur `relic_list` du JSON SWEX (reliques de l'inventaire,
+                // equipped_on == None) — pas sur celles embarquées dans unit_list[].relics[].
                 // Dedup by relic id, keep first occurrence.
                 let mut seen = HashSet::new();
                 let relics: Vec<Relic> = b.relics
                     .iter()
+                    .filter(|r| r.equipped_on.is_none())
                     .filter(|r| seen.insert(r.id))
                     .filter(|r| f.matches(r))
                     .filter(|r| tf.matches(r))
