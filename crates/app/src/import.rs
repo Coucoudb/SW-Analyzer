@@ -66,7 +66,12 @@ fn read_and_parse(state: AppState, file: web_sys::File) {
         let bytes = array_buffer_to_vec(&buf);
         match PlayerBox::from_swx_bytes(&bytes) {
             Ok(bx) => {
-                leptos::logging::log!("SWEX importé : {} monstres, {} runes, {} artefacts, {} reliques ({})", bx.monsters.len(), bx.runes.len(), bx.artifacts.len(), bx.relics.len(), name_in_log);
+                // Count DISTINCT relic ids (a relic can appear both in the
+                // top-level `relic_list` and embedded in `unit_list[].relics[]`
+                // in some exports — dedup by id so we don't count it twice).
+                let distinct_relic_ids: std::collections::HashSet<u64> =
+                    bx.relics.iter().map(|r| r.id).collect();
+                leptos::logging::log!("SWEX importé : {} monstres, {} runes, {} artefacts, {} reliques (IDs distincts) ({})", bx.monsters.len(), bx.runes.len(), bx.artifacts.len(), distinct_relic_ids.len(), name_in_log);
                 // set_box() switches screen to Profil. Wrap it in
                 // queueMicrotask so it runs as a plain JS microtask: in a
                 // +atomics build, any leptos reactive update that internally

@@ -170,9 +170,11 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
                             let Some(b) = bx.get() else {
                                 return view! {}.into_any();
                             };
-                            // Types réellement présents dans relic_list, triés.
+                            // Types réellement présents parmi toutes les reliques
+                            // (inventaire + équipées), triés et dédupliqués par ID.
+                            let mut seen_ids = HashSet::new();
                             let mut types: Vec<u8> = b.relics.iter()
-                                .filter(|r| r.equipped_on.is_none())
+                                .filter(|r| seen_ids.insert(r.id))
                                 .map(|r| r.kind)
                                 .collect();
                             types.sort_unstable();
@@ -199,13 +201,12 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
                 let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
                 let f = MainStatFilter::from_u8(main_filter.get());
                 let tf = TypeFilter::from_u8(type_filter.get());
-                // Focus sur `relic_list` du JSON SWEX (reliques de l'inventaire,
-                // equipped_on == None) — pas sur celles embarquées dans unit_list[].relics[].
-                // Dedup by relic id, keep first occurrence.
+                // Toutes les reliques (inventaire `relic_list` + équipées dans
+                // `unit_list[].relics[]`), dédupliquées par ID de relique :
+                // on garde la première occurrence trouvée.
                 let mut seen = HashSet::new();
                 let relics: Vec<Relic> = b.relics
                     .iter()
-                    .filter(|r| r.equipped_on.is_none())
                     .filter(|r| seen.insert(r.id))
                     .filter(|r| f.matches(r))
                     .filter(|r| tf.matches(r))
@@ -221,7 +222,7 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
                 }
                 view! {
                     <p style="color:#666">
-                        {total} " relique(s) en inventaire (relic_list)"
+                        {total} " relique(s) au total (IDs distincts)"
                         {if tf.label() != "Tous" { format!(" — type {}", tf.label()) } else { String::new() }}
                         {if f.label() != "Toutes" { format!(" — stat {}", f.label()) } else { String::new() }}
                     </p>

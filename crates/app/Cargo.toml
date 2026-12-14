@@ -39,6 +39,8 @@ web-sys = { version = "0.3", features = [
     "Navigator",
     "Performance",
     "Worker",
+    "WorkerOptions",
+    "WorkerType",
     "MessageEvent",
     "MouseEvent",
     "DomRect",

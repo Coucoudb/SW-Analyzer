@@ -16,7 +16,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use wasm_bindgen::{prelude::*, JsCast};
-use web_sys::{console, MessageEvent, Worker};
+use web_sys::{console, MessageEvent, Worker, WorkerOptions, WorkerType};
 
 use serde::{Deserialize, Serialize};
 use serde_wasm_bindgen::{from_value, to_value};
@@ -362,7 +362,12 @@ fn build_dtos_to_builds(dtos: Vec<BuildDto>) -> Vec<Build> {
 // ---------------------------------------------------------------------------
 
 fn spawn_worker(opt: OptimizerState, generation: u64) -> Result<Worker, String> {
-    let worker = Worker::new("./optimizer-worker/optimizer-worker.js")
+    // The worker script uses ES module `import` statements, so it MUST be
+    // loaded as a module worker (`type: "module"`); a classic worker would
+    // throw "Uncaught SyntaxError: Cannot use import statement outside a module".
+    let mut opts = WorkerOptions::new();
+    opts.type_(WorkerType::Module);
+    let worker = Worker::new_with_options("./optimizer-worker/optimizer-worker.js", &opts)
         .map_err(|error| format!("Impossible de créer le worker d'optimisation: {error:?}"))?;
     let error_state = opt;
     let onmessage_callback = Closure::wrap(Box::new(move |event: MessageEvent| {
