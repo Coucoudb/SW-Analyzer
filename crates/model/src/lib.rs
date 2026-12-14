@@ -702,11 +702,11 @@ pub struct SwxExport {
     /// Artefacts in inventory (`slot == 0`).
     #[serde(default)]
     pub artifacts: Vec<SwxArtifact>,
-    /// Relics in inventory (not equipped on any monster). In SWEX exports,
-    /// unequipped relics live in this top-level `relic_list` array; equipped
-    /// ones are embedded in `unit_list[].relics[]`.
+    /// Relics in inventory (not equipped on any monster), under the top-level
+    /// `relics` key of the SWEX export. Equipped ones are embedded in
+    /// `unit_list[].relics[]`.
     #[serde(default)]
-    pub relic_list: Vec<SwxRelic>,
+    pub relics: Vec<SwxRelic>,
     #[serde(default)]
     pub rune_lock_list: Vec<serde_json::Value>,
     #[serde(default)]
@@ -968,7 +968,7 @@ impl PlayerBox {
         // Inventory runes/artifacts/relics first (not equipped on any monster).
         runes.extend(export.runes.iter().map(Rune::from_swx));
         artifacts.extend(export.artifacts.iter().map(Artifact::from_swx));
-        relics.extend(export.relic_list.iter().map(|r| Relic::from_swx(r, None)));
+        relics.extend(export.relics.iter().map(|r| Relic::from_swx(r, None)));
 
         // Monsters with their embedded gear (ids link back into the flat vecs).
         for u in &export.unit_list {
@@ -1055,10 +1055,10 @@ mod tests {
           ]
         }
        ],
-       "relic_list": [
-         {"rid": 900000000002, "wizard_id": 3545835, "type": 2, "upgrade_curr": 5,
-          "durability": 80, "locked": 0, "pri_effect": [1, 500], "sec_effect": [9, 8]}
-       ],
+       "relics": [
+          {"rid": 900000000002, "wizard_id": 3545835, "type": 2, "upgrade_curr": 5,
+           "durability": 80, "locked": 0, "pri_effect": [1, 500], "sec_effect": [9, 8]}
+        ],
       "runes": [
         {"rune_id": 31207748241, "occupied_type": 2, "occupied_id": 0, "slot_no": 1,
          "rank": 5, "class": 6, "set_id": 1, "upgrade_limit": 15, "upgrade_curr": 15,
@@ -1115,6 +1115,24 @@ mod tests {
         let equipped_relic = &bx.relics[1];
         assert_eq!(equipped_relic.id, 900000000001);
         assert_eq!(equipped_relic.equipped_on, Some(16909596150));
+    }
+
+    /// La liste d'inventaire des reliques est la clé racine `relics` du JSON SWEX.
+    #[test]
+    fn parses_top_level_relics_key() {
+        let json = r#"{
+          "relics": [
+            {"rid": 100, "type": 1, "upgrade_curr": 5, "pri_effect": [100, 8], "sec_effect": [14, 250, 2]},
+            {"rid": 200, "type": 2, "upgrade_curr": 7, "pri_effect": [102, 10], "sec_effect": [4, 1500, 1]},
+            {"rid": 300, "type": 3, "upgrade_curr": 6, "pri_effect": [100, 9], "sec_effect": [3, 27000, 1]}
+          ]
+        }"#;
+        let bx = PlayerBox::from_swx_json(json).expect("parse");
+        let mut ids: Vec<u64> = bx.relics.iter().map(|r| r.id).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, vec![100, 200, 300]);
+        // Toutes viennent de l'inventaire (pas équipées).
+        assert!(bx.relics.iter().all(|r| r.equipped_on.is_none()));
     }
 
     #[test]

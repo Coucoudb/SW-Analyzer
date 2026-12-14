@@ -1,7 +1,7 @@
 //! Écran Reliques : liste de toutes les reliques du compte (équipées sur des
-//! monstres + inventaire), avec leurs effets et les monstres qui les portent.
-//! Les doublons (même ID) sont dédupliqués et la colonne « Sur » affiche la
-//! liste de tous les monstres concernés (« — » si non équipée).
+//! monstres + inventaire via la clé racine `relics`), avec leurs effets et les
+//! monstres qui les portent. Les doublons (même ID) sont dédupliqués et la
+//! colonne « Sur » affiche la liste de tous les monstres concernés (« — » si non équipée).
 
 use leptos::prelude::*;
 use model::Relic;
@@ -201,7 +201,7 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
                 let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
                 let f = MainStatFilter::from_u8(main_filter.get());
                 let tf = TypeFilter::from_u8(type_filter.get());
-                // Toutes les reliques (inventaire `relic_list` + équipées dans
+                // Toutes les reliques (inventaire `relics` racine + équipées dans
                 // `unit_list[].relics[]`), dédupliquées par ID de relique :
                 // on garde la première occurrence trouvée.
                 let mut seen = HashSet::new();
