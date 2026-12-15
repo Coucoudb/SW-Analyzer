@@ -541,7 +541,7 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                 <thead>
                                     <tr style="text-align:left; border-bottom:2px solid #ccc;">
                                         <th>"ID"</th><th>"Slot"</th><th>"Set"</th><th>"★/niv."</th>
-                                        <th>"Principale"</th><th>"Sous-stats"</th>
+                                        <th>"Principale"</th><th>"Innate"</th><th>"Sous-stats"</th>
                                         <th style="cursor:pointer; user-select:none; white-space:nowrap;"
                                             on:click=move |_| toggle_sort(SortColumn::Efficiency)>
                                             "Eff." {sort_arrow(SortColumn::Efficiency)}
@@ -566,17 +566,19 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                     each=move || runes.clone()
                                     key=|r| r.id
                                     children=move |r| {
-                                        let owner = r.equipped_on.and_then(|uid| b.monster(uid)).map(|m| monster_name(m)).unwrap_or_else(|| "—".into());
-                                        let subs: Vec<String> = r.subs.iter().map(|s| sub_effect_label(s.typ, s.value, s.innate, s.grind)).collect();
-                                        let efficiency = compute_rune_efficiency(&r);
-                                        view! {
-                                            <tr style="border-bottom:1px solid #eee;">
-                                                <td><code style="font-size:0.75rem">{r.id}</code></td>
-                                                <td>{r.slot}</td>
-                                                <td>{set_label(r.set)}</td>
-                                                <td>{r.stars} "★ +" {r.level}</td>
-                                                <td>{effect_label(r.main.typ, r.main.value)}</td>
-                                                <td>
+                                    let owner = r.equipped_on.and_then(|uid| b.monster(uid)).map(|m| monster_name(m)).unwrap_or_else(|| "—".into());
+                                    let subs: Vec<String> = r.subs.iter().map(|s| sub_effect_label(s.typ, s.value, s.innate, s.grind)).collect();
+                                    let innate = if r.innate.typ == 0 { "—".to_string() } else { effect_label(r.innate.typ, r.innate.value) };
+                                    let efficiency = compute_rune_efficiency(&r);
+                                    view! {
+                                        <tr style="border-bottom:1px solid #eee;">
+                                            <td><code style="font-size:0.75rem">{r.id}</code></td>
+                                            <td>{r.slot}</td>
+                                            <td>{set_label(r.set)}</td>
+                                            <td>{r.stars} "★ +" {r.level}</td>
+                                            <td>{effect_label(r.main.typ, r.main.value)}</td>
+                                            <td>{innate}</td>
+                                            <td>
                                                     {subs.iter().map(|s| view! { <div style="white-space:nowrap;">{s.clone()}</div> }).collect_view()}
                                                 </td>
                                                 <td>{efficiency_label(efficiency.current)}</td>
