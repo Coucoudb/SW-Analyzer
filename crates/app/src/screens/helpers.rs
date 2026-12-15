@@ -162,23 +162,25 @@ pub fn grind_color(typ: u8, grind: u8) -> Option<&'static str> {
 
 /// Indicateur de gemme affiché à côté d'une sous-stat :
 /// - [`GemMarker::Applied`] : ligne gemmée au max → simple `⟲`.
-/// - [`GemMarker::Upgrade(gain)`] : ligne gemmée mais pas au max, ou meilleure
-///   stat à gemmer trouvée → `⟲ +xx` (gain en points d'efficience).
+/// - [`GemMarker::Upgrade(stat_gain)`] : ligne gemmée mais pas au max, ou
+///   meilleure stat à gemmer trouvée → `⟲ +xx` où `xx` est le **gain en
+///   valeur de stat** (unités SW) si on monte la gemme au max.
 /// - [`GemMarker::None`] : rien à afficher.
 #[derive(Clone, Copy, PartialEq)]
 pub enum GemMarker {
     None,
     /// Ligne déjà gemmée et à sa valeur max théorique.
     Applied,
-    /// Gain d'efficience (points de %) si on monte cette ligne au max.
-    Upgrade(f64),
+    /// Gain en valeur de stat (unités SW) si on monte cette ligne au max.
+    Upgrade(i32),
 }
 
 /// Vue d'une sous-stat de rune avec le bonus de meule coloré selon sa rareté
 /// (bleu = magique, violet = héroïque, orange = légendaire) et l'indicateur
 /// de gemme `marker` :
 /// - ligne gemmée au max → `⟲` gris ;
-/// - ligne gemmée non max, ou meilleure stat à gemmer → `⟲ +xx` vert-bleu.
+/// - ligne gemmée non max, ou meilleure stat à gemmer → `⟲ +xx` vert-bleu
+///   (`xx` = gain en stat, pas en efficience).
 ///
 /// Sans meule ni indicateur, retourne un simple texte identique à
 /// [`effect_label`].
@@ -200,7 +202,7 @@ pub fn sub_effect_view(
             }
             .into_any(),
             GemMarker::Upgrade(g) => {
-                let txt = format!(" ⟲ +{}", (g * 10.0).round() / 10.0);
+                let txt = format!(" ⟲ +{g}");
                 view! {
                     <span style="color:#0f766e; font-weight:600;">{txt}</span>
                 }
@@ -240,7 +242,7 @@ pub fn grind_legend() -> impl IntoView {
             <span><span style="color:#805ad5; font-weight:700;">"+x"</span>" meule héroïque (violet)"</span>
             <span><span style="color:#ed8b16; font-weight:700;">"+x"</span>" meule légendaire (orange)"</span>
             <span><span style="color:#666; font-weight:700;">"⟲"</span>" ligne gemmée au max"</span>
-            <span><span style="color:#0f766e; font-weight:700;">"⟲ +xx"</span>" gain si gemme max (ligne gemmée non max ou meilleure stat à gemmer)"</span>
+            <span><span style="color:#0f766e; font-weight:700;">"⟲ +xx"</span>" gain en stat si gemme max (ligne gemmée non max ou meilleure stat à gemmer)"</span>
         </div>
     }
 }

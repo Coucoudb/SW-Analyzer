@@ -8,7 +8,7 @@ use model::Rune;
 use wasm_bindgen::JsCast;
 
 use super::helpers::{InventoryTab, effect_label, grind_legend, inventory_tab_bar, monster_name, set_label, sub_effect_view};
-use mechanics::{best_sub_to_gem, gem_max_gain};
+use mechanics::{best_sub_to_gem, gem_max_gain, gem_stat_gain};
 use super::helpers::GemMarker;
 use crate::state::AppState;
 
@@ -572,22 +572,27 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                     let owner = r.equipped_on.and_then(|uid| b.monster(uid)).map(|m| monster_name(m)).unwrap_or_else(|| "—".into());
                                     // Indicateur de gemme par sous-stat :
                                     // - rune sans aucune gemme → on cherche la meilleure stat à
-                                    //   gemmer (⟲ +xx = gain max d'efficience vs stat max théorique) ;
+                                    //   gemmer (choix basé sur le gain d'efficience via
+                                    //   best_sub_to_gem, mais on affiche le gain en stat) ;
                                     // - ligne gemmée au max → ⟲ ;
-                                    // - ligne gemmée non max → ⟲ +xx (gain restant).
+                                    // - ligne gemmée non max → ⟲ +xx (gain en stat restant).
                                     let has_gem = r.subs.iter().any(|s| s.gem > 0);
                                     let best = if has_gem { None } else { best_sub_to_gem(&r) };
                                     let subs: Vec<AnyView> = r.subs.iter().enumerate().map(|(i, s)| {
                                         let marker = if s.gem > 0 {
-                                            // Ligne gemmée : ⟲ si déjà au max, sinon ⟲ +gain restant.
+                                            // Ligne gemmée : ⟲ si déjà au max (gain efficience ~0),
+                                            // sinon ⟲ +gain en stat restant.
                                             match gem_max_gain(&r, i) {
-                                                Some(g) if g > 1e-9 => GemMarker::Upgrade(g),
+                                                Some(g) if g > 1e-9 =>
+                                                    gem_stat_gain(&r, i).map(GemMarker::Upgrade).unwrap_or(GemMarker::Applied),
                                                 _ => GemMarker::Applied,
                                             }
                                         } else {
-                                            best.and_then(|(idx, gain)| (idx == i).then_some(gain))
-                                                .map(GemMarker::Upgrade)
-                                                .unwrap_or(GemMarker::None)
+                                            best.and_then(|(idx, _eff_gain)| {
+                                                (idx == i).then(|| gem_stat_gain(&r, i))
+                                                    .flatten()
+                                                    .map(GemMarker::Upgrade)
+                                            }).unwrap_or(GemMarker::None)
                                         };
                                         sub_effect_view(s.typ, s.value, s.innate, s.grind, s.gem, marker)
                                     }).collect();
