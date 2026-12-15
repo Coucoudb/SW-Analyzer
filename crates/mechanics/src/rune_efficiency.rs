@@ -63,21 +63,37 @@ pub fn best_sub_to_gem(rune: &Rune) -> Option<(usize, f64)> {
     best
 }
 
-/// Valeur max **réaliste** d'une gemme sur la sous-stat `typ`, en unités de
-/// stat : classique (rune non antique) ou antique. Dans SW, une gemme
-/// légendaire sur rune classique porte la stat à sa valeur max de base
-/// (tableau 6★), et sur rune antique elle peut dépasser (jusqu'à ~1,2× le
-/// max classique selon la stat). On retient ici :
-/// - classique : `max 6★` de la stat ;
-/// - antique  : `max 6★ + gem_legendary_bonus`, plafonné à 1,2× le max 6★.
+/// Valeur **max d'une gemme légendaire** sur la sous-stat `typ`, en unités de
+/// stat. Ce n'est PAS le max « proc » de la sous-stat (tableau 6★), mais la
+/// valeur atteinte quand on applique une gemme légendaire (max de sa plage) :
+/// - rune classique : colonne « Classique » ;
+/// - rune antique   : colonne « Antique ».
+///
+/// | Stat        | Classique | Antique |
+/// |-------------|-----------|---------|
+/// | PV% / ATQ% / DEF% | 13 | 15 |
+/// | VIT (SPD)   | 10        | 11      |
+/// | TC%         | 9         | 10      |
+/// | DC%         | 10        | 12      |
+/// | RES%        | 11        | 13      |
+/// | PRÉ% (ACC)  | 11        | 13      |
+/// | PV flat     | 580       | 640     |
+/// | ATQ flat    | 40        | 44      |
+/// | DEF flat    | 40        | 44      |
 pub fn gem_max_value(typ: u8, ancient: bool) -> Option<i32> {
-    let max = substat_max(typ, 6)?;
-    if !ancient {
-        return Some(max);
-    }
-    let bonus = grind_value(typ, GrindTier::Legendary);
-    let capped = ((max as f64) * 1.2).round() as i32;
-    Some((max + bonus).min(capped))
+    use StatType::*;
+    // (classique, antique) — max de la plage de la gemme légendaire.
+    let (classic, anci) = match StatType::from(typ) {
+        HpPct | AtkPct | DefPct => (13, 15),
+        Spd => (10, 11),
+        CritRate => (9, 10),
+        CritDmg => (10, 12),
+        Resist | Accuracy => (11, 13),
+        HpFlat => (580, 640),
+        AtkFlat | DefFlat => (40, 44),
+        Other(_) => return None,
+    };
+    Some(if ancient { anci } else { classic })
 }
 
 /// Gain **en valeur de stat** (unités SW) apporté par une gemme légendaire sur
@@ -450,27 +466,47 @@ mod tests {
 
     #[test]
     fn gem_stat_gain_is_gem_legendary_target_minus_current_value() {
-        // VIT 8 (typ 8) sur rune classique : max 6★ VIT = 30 → gemme légendaire
-        // cible 30, gain = +22.
+        // VIT 8 (typ 8) sur rune classique : gemme légendaire max = 10 → ⟲ +2.
         let mut rune = make_rune(6, 8, 42);
         rune.subs = vec![sub(8, 8, 0)];
-        assert_eq!(gem_max_value(8, false), Some(30));
-        assert_eq!(gem_stat_gain(&rune, 0), Some(22));
-        // ACC% 8 (typ 10, max 6★ = 35) → gemme légendaire classique → 35, gain = 27.
-        rune.subs = vec![sub(10, 8, 0)];
-        assert_eq!(gem_stat_gain(&rune, 0), Some(27));
-        // PV plat 300 (max 1875) → 1575.
-        rune.subs = vec![SubEffect { typ: 1, value: 300, innate: 0, grind: 0, gem: 0 }];
-        assert_eq!(gem_stat_gain(&rune, 0), Some(1575));
-        // Déjà à la valeur max atteignable → 0.
-        rune.subs = vec![SubEffect { typ: 4, value: 40, innate: 1, grind: 0, gem: 20 }];
-        assert_eq!(gem_stat_gain(&rune, 0), Some(0));
-        // Rune antique VIT 8 : cible = min(30 + 5, 30*1.2=36) = 35 → gain 27.
+        assert_eq!(gem_max_value(8, false), Some(10));
+        assert_eq!(gem_stat_gain(&rune, 0), Some(2));
+        // VIT 8 sur rune antique : gemme légendaire max = 11 → ⟲ +3.
         let mut ancient = make_rune(6, 8, 42);
         ancient.ancient = true;
         ancient.subs = vec![sub(8, 8, 0)];
-        assert_eq!(gem_max_value(8, true), Some(35));
-        assert_eq!(gem_stat_gain(&ancient, 0), Some(27));
+        assert_eq!(gem_max_value(8, true), Some(11));
+        assert_eq!(gem_stat_gain(&ancient, 0), Some(3));
+        // PRÉ% (ACC, typ 12) 8 classique → cible 11 → +3 ; antique → 13 → +5.
+        rune.subs = vec![sub(12, 8, 0)];
+        assert_eq!(gem_max_value(12, false), Some(11));
+        assert_eq!(gem_stat_gain(&rune, 0), Some(3));
+        ancient.subs = vec![sub(12, 8, 0)];
+        assert_eq!(gem_max_value(12, true), Some(13));
+        assert_eq!(gem_stat_gain(&ancient, 0), Some(5));
+        // RES% (typ 11) 8 classique → cible 11 → +3.
+        rune.subs = vec![sub(11, 8, 0)];
+        assert_eq!(gem_stat_gain(&rune, 0), Some(3));
+        // DC% (typ 10) 8 classique → cible 10 → +2.
+        rune.subs = vec![sub(10, 8, 0)];
+        assert_eq!(gem_stat_gain(&rune, 0), Some(2));
+        // ATQ% (typ 4) 12 classique → cible 13 → +1.
+        rune.subs = vec![sub(4, 12, 0)];
+        assert_eq!(gem_stat_gain(&rune, 0), Some(1));
+        // TC% (typ 9) 7 classique → cible 9 → +2 ; antique → 10 → +3.
+        rune.subs = vec![sub(9, 7, 0)];
+        assert_eq!(gem_stat_gain(&rune, 0), Some(2));
+        ancient.subs = vec![sub(9, 7, 0)];
+        assert_eq!(gem_stat_gain(&ancient, 0), Some(3));
+        // PV plat 300 classique → cible 580 → +280.
+        rune.subs = vec![SubEffect { typ: 1, value: 300, innate: 0, grind: 0, gem: 0 }];
+        assert_eq!(gem_stat_gain(&rune, 0), Some(280));
+        // ATQ flat (typ 3) 28 classique → cible 40 → +12.
+        rune.subs = vec![sub(3, 28, 0)];
+        assert_eq!(gem_stat_gain(&rune, 0), Some(12));
+        // Déjà à la valeur max atteignable → 0.
+        rune.subs = vec![SubEffect { typ: 4, value: 13, innate: 1, grind: 0, gem: 4 }];
+        assert_eq!(gem_stat_gain(&rune, 0), Some(0));
         // Index invalide / stat inconnue → None.
         assert_eq!(gem_stat_gain(&rune, 9), None);
     }
