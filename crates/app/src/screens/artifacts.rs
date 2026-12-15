@@ -8,6 +8,7 @@
 
 use leptos::prelude::*;
 use model::{Artifact, ArtifactStyle, Element};
+use std::collections::HashSet;
 
 use super::effects::{
     artifact_main_effect_label, artifact_sub_effect_green_threshold, artifact_sub_effect_label,
@@ -490,6 +491,9 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
     let filter_style = RwSignal::new(0u8);
     // 0 = tous, 1 = PV, 2 = ATQ, 3 = DÉF
     let filter_main = RwSignal::new(0u8);
+    // Ensemble des IDs de sous-effets sélectionnés (vide = tous).
+    // Un artefact est conservé s'il possède TOUS les sous-effets cochés (filtre ET).
+    let filter_sub_effects = RwSignal::new(HashSet::<i32>::new());
     let filter_effect_category = RwSignal::new(0usize);
 
     view! {
@@ -586,6 +590,34 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                                 <option value="1">"PV"</option>
                             </select>
                         </label>
+
+                        // Filtre par sous-effets (choix multiple) : panneau repliable de cases à cocher
+                        <details style="flex-basis:100%; font-size:0.85rem;">
+                            <summary style="cursor:pointer; font-weight:bold;">
+                                {move || {
+                                    let n = filter_sub_effects.get().len();
+                                    if n == 0 { "Sous-effets : tous".to_string() } else { format!("Sous-effets : {n} sélectionné(s)") }
+                                }}
+                            </summary>
+                            <div style="display:flex; flex-wrap:wrap; gap:0.25rem 1rem; margin-top:0.4rem; max-height:12rem; overflow-y:auto; padding:0.3rem; border:1px solid #ddd; border-radius:4px;">
+                                {ARTIFACT_SUB_IDS.iter().map(|id| {
+                                    let id = *id;
+                                    view! {
+                                        <label style="white-space:nowrap; cursor:pointer;">
+                                            <input type="checkbox"
+                                                on:change=move |ev| {
+                                                    let checked = event_target_checked(&ev);
+                                                    filter_sub_effects.update(|set| {
+                                                        if checked { set.insert(id); } else { set.remove(&id); }
+                                                    });
+                                                }
+                                            />
+                                            {format!(" #{} {}", id, artifact_sub_effect_label(id))}
+                                        </label>
+                                    }
+                                }).collect_view()}
+                            </div>
+                        </details>
                     </div>
                     {move || {
                         let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
@@ -593,6 +625,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                         let fe = filter_element.get();
                         let fs = filter_style.get();
                         let fm = filter_main.get();
+                        let fsub = filter_sub_effects.get();
                         let arts: Vec<Artifact> = b.artifacts.iter()
                             .filter(|a| {
                                 // Catégorie : attribut (element != 0) ou type (style != 0)
@@ -604,7 +637,9 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                                 let elem_ok = fc != 1 || fe == 0 || a.element == fe;
                                 let style_ok = fc != 2 || fs == 0 || a.style == fs;
                                 let main_ok = fm == 0 || artifact_main_stat_id(&a.main) == fm;
-                                cat_ok && elem_ok && style_ok && main_ok
+                                // Sous-effets : l'artefact doit posséder TOUS les IDs cochés (filtre ET)
+                                let sub_ok = fsub.is_empty() || fsub.iter().all(|id| a.subs.iter().any(|s| s.first().copied().unwrap_or(0.0) as i32 == *id));
+                                cat_ok && elem_ok && style_ok && main_ok && sub_ok
                             })
                             .cloned()
                             .collect();
@@ -787,7 +822,7 @@ mod tests {
             type_analysis_sub_label(&[411]),
             "#411 Dgts Crit 1re attaque"
         );
-        assert_eq!(type_analysis_sub_label(&[412]), "#412");
+        assert_eq!(type_analysis_sub_label(&[412]), "#412 Effet d'artefact inconnu");
     }
 
     #[test]

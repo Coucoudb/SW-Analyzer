@@ -16,7 +16,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use wasm_bindgen::{prelude::*, JsCast};
-use web_sys::{console, MessageEvent, Worker};
+use web_sys::{console, MessageEvent, Worker, WorkerOptions, WorkerType};
 
 use serde::{Deserialize, Serialize};
 use serde_wasm_bindgen::{from_value, to_value};
@@ -45,7 +45,7 @@ struct BuildRuneDto {
     main_value: i32,
     innate_typ: u8,
     innate_value: i32,
-    subs: Vec<(u8, i32)>,
+    subs: Vec<(u8, i32, u8)>,
 }
 
 /// Outcome of an optimization run, sent back from the background task.
@@ -125,7 +125,8 @@ struct BaseStatsDto {
     accuracy: i32,
 }
 
-/// Rune DTO
+/// Rune DTO — `subs` entries are `(typ, value, grind)` so the detail view can
+/// show the grindstone bonus next to each substat.
 #[derive(Debug, Clone, Serialize)]
 struct RuneDto {
     id: u64,
@@ -137,7 +138,7 @@ struct RuneDto {
     main_value: i32,
     innate_typ: u8,
     innate_value: i32,
-    subs: Vec<(u8, i32)>,
+    subs: Vec<(u8, i32, u8)>,
 }
 
 /// Set requirement DTO
@@ -271,7 +272,7 @@ fn params_to_dto(params: &OptimizeParams) -> OptimizeRequestDto {
                 main_value: r.main.value,
                 innate_typ: r.innate.typ,
                 innate_value: r.innate.value,
-                subs: r.subs.iter().map(|s| (s.typ, s.value)).collect(),
+                subs: r.subs.iter().map(|s| (s.typ, s.value, s.grind)).collect(),
             })
             .collect(),
         allowed_sets: params.allowed_sets.iter().map(|s| u8::from(*s)).collect(),
@@ -327,7 +328,7 @@ fn build_dto_to_build(dto: &BuildDto) -> Build {
                 main_value: r.main_value,
                 innate_typ: r.innate_typ,
                 innate_value: r.innate_value,
-                subs: r.subs.clone(),
+                subs: r.subs.iter().map(|&(t, v, g)| (t, v, g)).collect(),
             })
             .collect(),
         stats: Stats {
@@ -362,7 +363,12 @@ fn build_dtos_to_builds(dtos: Vec<BuildDto>) -> Vec<Build> {
 // ---------------------------------------------------------------------------
 
 fn spawn_worker(opt: OptimizerState, generation: u64) -> Result<Worker, String> {
-    let worker = Worker::new("./optimizer-worker/optimizer-worker.js")
+    // The worker script uses ES module `import` statements, so it MUST be
+    // loaded as a module worker (`type: "module"`); a classic worker would
+    // throw "Uncaught SyntaxError: Cannot use import statement outside a module".
+    let mut opts = WorkerOptions::new();
+    opts.type_(WorkerType::Module);
+    let worker = Worker::new_with_options("./optimizer-worker/optimizer-worker.js", &opts)
         .map_err(|error| format!("Impossible de créer le worker d'optimisation: {error:?}"))?;
     let error_state = opt;
     let onmessage_callback = Closure::wrap(Box::new(move |event: MessageEvent| {

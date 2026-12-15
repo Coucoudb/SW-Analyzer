@@ -10,7 +10,7 @@ use leptos::prelude::*;
 use model::{Monster, RuneSet, StatType};
 use optimizer::{MinStats, OptimizeParams, SetRequirement, SortKey};
 
-use super::helpers::{element_color, element_label, monster_name, set_label, stat_label};
+use super::helpers::{element_color, element_label, monster_name, set_label, stat_label, sub_effect_label};
 use crate::state::AppState;
 use crate::team::{OptimizationStatus, OptimizerConfig, OptimizerState};
 use crate::worker::{cancel_optimization, run_optimization};
@@ -694,7 +694,7 @@ fn ResultsPanel(opt: OptimizerState, base: mechanics::Stats, monster: Monster) -
                         let b_stats = b.stats;
                         let rune_rows: Vec<_> = b.runes.iter().map(|r| {
                             let subs: Vec<String> = r.subs.iter()
-                                .map(|(t, v)| format!("+{} {}{}", v, stat_label(*t), pct_suffix(*t)))
+                                .map(|(t, v, g)| sub_effect_label(*t, *v, 0, *g))
                                 .collect();
                             let main = format!("+{} {}{}", r.main_value, stat_label(r.main_typ), pct_suffix(r.main_typ));
                             let innate = if r.innate_typ > 0 {
