@@ -119,11 +119,28 @@ pub fn stat_label(t: u8) -> &'static str {
 
 /// Format an effect as `+12 VIT` / `+8% ATQ`.
 pub fn effect_label(typ: u8, value: i32) -> String {
-    let pct = matches!(
-        StatType::from(typ),
-        StatType::HpPct | StatType::AtkPct | StatType::DefPct | StatType::CritRate | StatType::CritDmg | StatType::Resist | StatType::Accuracy
-    );
+    let pct = StatType::from(typ).is_percent();
     format!("+{} {}{}", value, stat_label(typ), if pct { "%" } else { "" })
+}
+
+/// Format a rune **substat** (`sec_eff` element) including its grindstone bonus
+/// and gem indicator, matching what other tools display:
+/// - `[2, 8, 0, 9]` → `+8 PV% +9`
+/// - `[4, 11, 1, 6]` → `+11 ATQ% (gemme) +6`
+/// - `[8, 20, 0, 5]` → `+20 VIT +5`
+/// - no grind (`grind == 0`) → plain [`effect_label`] (e.g. `+13 DEF%`).
+///
+/// `innate == 1` means the line was modified with a gem/enchantment — shown
+/// as a `(gemme)` marker so it can be spotted at a glance.
+pub fn sub_effect_label(typ: u8, value: i32, innate: u8, grind: u8) -> String {
+    let mut s = effect_label(typ, value);
+    if innate == 1 {
+        s.push_str(" (gemme)");
+    }
+    if grind > 0 {
+        s.push_str(&format!(" +{grind}"));
+    }
+    s
 }
 
 /// Monster display name: bestiary name if known, else `Monstre #master_id`.
@@ -146,4 +163,28 @@ pub fn native_stars(m: &Monster) -> u8 {
 /// Returns `None` when the bestiary entry has no image filename.
 pub fn monster_image_url(master_id: u32) -> Option<String> {
     data::monster_image_url(master_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sub_effect_label_shows_grind_like_other_tools() {
+        // Exemples de l'utilisateur : [2, 8, 0, 9] → "8 PV% +9"
+        assert_eq!(sub_effect_label(2, 8, 0, 9), "+8 PV% +9");
+        // [4, 11, 1, 6] → gemmée + meule
+        assert_eq!(sub_effect_label(4, 11, 1, 6), "+11 ATQ% (gemme) +6");
+        // [8, 20, 0, 5] → flat VIT + meule
+        assert_eq!(sub_effect_label(8, 20, 0, 5), "+20 VIT +5");
+        // [6, 13, 0, 7] → DEF% + meule
+        assert_eq!(sub_effect_label(6, 13, 0, 7), "+13 DEF% +7");
+    }
+
+    #[test]
+    fn sub_effect_label_without_grind_or_gem_is_plain() {
+        assert_eq!(sub_effect_label(6, 13, 0, 0), "+13 DEF%");
+        assert_eq!(sub_effect_label(8, 20, 1, 0), "+20 VIT (gemme)");
+        assert_eq!(sub_effect_label(1, 2448, 0, 0), "+2448 PV");
+    }
 }

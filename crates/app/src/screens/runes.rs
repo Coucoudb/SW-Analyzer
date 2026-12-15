@@ -7,7 +7,7 @@ use mechanics::{RuneEfficiency, compute_rune_efficiency};
 use model::Rune;
 use wasm_bindgen::JsCast;
 
-use super::helpers::{InventoryTab, effect_label, inventory_tab_bar, monster_name, set_label};
+use super::helpers::{InventoryTab, effect_label, inventory_tab_bar, monster_name, set_label, sub_effect_label};
 use crate::state::AppState;
 
 /// Colonnes triables du tableau (les quatre colonnes d'efficacité).
@@ -567,7 +567,7 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                     key=|r| r.id
                                     children=move |r| {
                                         let owner = r.equipped_on.and_then(|uid| b.monster(uid)).map(|m| monster_name(m)).unwrap_or_else(|| "—".into());
-                                        let subs: Vec<String> = r.subs.iter().map(|s| effect_label(s.typ, s.value)).collect();
+                                        let subs: Vec<String> = r.subs.iter().map(|s| sub_effect_label(s.typ, s.value, s.innate, s.grind)).collect();
                                         let efficiency = compute_rune_efficiency(&r);
                                         view! {
                                             <tr style="border-bottom:1px solid #eee;">
