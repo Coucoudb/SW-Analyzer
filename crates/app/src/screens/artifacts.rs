@@ -492,7 +492,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
     // 0 = tous, 1 = PV, 2 = ATQ, 3 = DÉF
     let filter_main = RwSignal::new(0u8);
     // Ensemble des IDs de sous-effets sélectionnés (vide = tous).
-    // Un artefact est conservé s'il possède AU MOINS UN des sous-effets cochés.
+    // Un artefact est conservé s'il possède TOUS les sous-effets cochés (filtre ET).
     let filter_sub_effects = RwSignal::new(HashSet::<i32>::new());
     let filter_effect_category = RwSignal::new(0usize);
 
@@ -637,8 +637,8 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                                 let elem_ok = fc != 1 || fe == 0 || a.element == fe;
                                 let style_ok = fc != 2 || fs == 0 || a.style == fs;
                                 let main_ok = fm == 0 || artifact_main_stat_id(&a.main) == fm;
-                                // Sous-effets : l'artefact doit posséder AU MOINS UN des IDs cochés
-                                let sub_ok = fsub.is_empty() || a.subs.iter().any(|s| fsub.contains(&(s.first().copied().unwrap_or(0.0) as i32)));
+                                // Sous-effets : l'artefact doit posséder TOUS les IDs cochés (filtre ET)
+                                let sub_ok = fsub.is_empty() || fsub.iter().all(|id| a.subs.iter().any(|s| s.first().copied().unwrap_or(0.0) as i32 == *id));
                                 cat_ok && elem_ok && style_ok && main_ok && sub_ok
                             })
                             .cloned()

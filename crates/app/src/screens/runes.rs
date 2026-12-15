@@ -22,6 +22,84 @@ enum SortColumn {
 /// Onglets de l'écran Runes (alias du type partagé Inventaire / Analyse).
 type RunesTab = InventoryTab;
 
+/// Filtre par stat principale de la rune (IDs `StatType` de SWEX).
+/// 0 = toutes, sinon c'est la valeur brute de `main.typ`.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum MainStatFilter {
+    #[default]
+    Toutes = 0,
+    HpFlat = 1,
+    HpPct = 2,
+    AtkFlat = 3,
+    AtkPct = 4,
+    DefFlat = 5,
+    DefPct = 6,
+    Spd = 8,
+    CritRate = 9,
+    CritDmg = 10,
+    Resist = 11,
+    Accuracy = 12,
+}
+
+impl MainStatFilter {
+    fn from_u8(v: u8) -> Self {
+        match v {
+            1 => MainStatFilter::HpFlat,
+            2 => MainStatFilter::HpPct,
+            3 => MainStatFilter::AtkFlat,
+            4 => MainStatFilter::AtkPct,
+            5 => MainStatFilter::DefFlat,
+            6 => MainStatFilter::DefPct,
+            8 => MainStatFilter::Spd,
+            9 => MainStatFilter::CritRate,
+            10 => MainStatFilter::CritDmg,
+            11 => MainStatFilter::Resist,
+            12 => MainStatFilter::Accuracy,
+            _ => MainStatFilter::Toutes,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            MainStatFilter::Toutes => "Toutes",
+            MainStatFilter::HpFlat => "PV",
+            MainStatFilter::HpPct => "PV%",
+            MainStatFilter::AtkFlat => "ATQ",
+            MainStatFilter::AtkPct => "ATQ%",
+            MainStatFilter::DefFlat => "DEF",
+            MainStatFilter::DefPct => "DEF%",
+            MainStatFilter::Spd => "VIT",
+            MainStatFilter::CritRate => "TC",
+            MainStatFilter::CritDmg => "DC",
+            MainStatFilter::Resist => "RES",
+            MainStatFilter::Accuracy => "ACC",
+        }
+    }
+
+    /// Toutes les valeurs de filtre disponibles (pour le `<select>`).
+    fn all() -> &'static [MainStatFilter] {
+        &[
+            MainStatFilter::Toutes,
+            MainStatFilter::HpFlat,
+            MainStatFilter::HpPct,
+            MainStatFilter::AtkFlat,
+            MainStatFilter::AtkPct,
+            MainStatFilter::DefFlat,
+            MainStatFilter::DefPct,
+            MainStatFilter::Spd,
+            MainStatFilter::CritRate,
+            MainStatFilter::CritDmg,
+            MainStatFilter::Resist,
+            MainStatFilter::Accuracy,
+        ]
+    }
+
+    /// Vrai si la stat principale de la rune correspond à ce filtre.
+    fn matches(self, r: &Rune) -> bool {
+        self == MainStatFilter::Toutes || r.main.typ == self as u8
+    }
+}
+
 fn efficiency_label(value: Option<f64>) -> String {
     value
         .map(|value| format!("{value:.1} %").replace('.', ","))
@@ -55,13 +133,21 @@ fn sort_runes(runes: &mut Vec<Rune>, column: SortColumn, ascending: bool) {
     });
 }
 
-/// Applique les filtres communs (slot / set / libres) à l'inventaire brut.
-fn filtered_runes(b: &model::PlayerBox, slot: u8, set: u8, only_free: bool) -> Vec<Rune> {
+/// Applique les filtres communs (slot / set / stat principale / libres) à
+/// l'inventaire brut.
+fn filtered_runes(
+    b: &model::PlayerBox,
+    slot: u8,
+    set: u8,
+    main_stat: MainStatFilter,
+    only_free: bool,
+) -> Vec<Rune> {
     b.runes
         .iter()
         .filter(|r| {
             (slot == 0 || r.slot == slot)
                 && (set == 0 || u8::from(r.set) == set)
+                && main_stat.matches(r)
                 && (!only_free || r.equipped_on.is_none())
         })
         .cloned()
@@ -298,12 +384,14 @@ fn EfficiencyChart(
 }
 
 /// Barre de filtres partagée entre les onglets Inventaire et Analyse :
-/// slot, set, « libres uniquement » et (optionnellement) le sélecteur Top N.
+/// slot, set, « libres uniquement » et (optionnellement) le sélecteur
+/// Top N (Analyse) ou le filtre stat principale (Inventaire).
 fn filter_bar_view(
     slot: RwSignal<u8>,
     set: RwSignal<u8>,
     only_free: RwSignal<bool>,
     top: Option<RwSignal<TopN>>,
+    main_stat: Option<RwSignal<u8>>,
 ) -> impl IntoView {
     view! {
         <div style="display:flex; gap:1rem; flex-wrap:wrap; margin-bottom:1rem; align-items:end;">
@@ -338,6 +426,19 @@ fn filter_bar_view(
                     <option value="15">"Volonté"</option>
                 </select>
             </label>
+            {main_stat.map(|ms| view! {
+                <label>"Stat principale "
+                    <select on:change=move |ev| {
+                        ms.set(event_target_value(&ev).parse().unwrap_or(0));
+                    }>
+                        {MainStatFilter::all().iter().map(|f| {
+                            let val = *f as u8;
+                            let selected = move || ms.get() == val;
+                            view! { <option value=val.to_string() selected=selected>{f.label()}</option> }
+                        }).collect_view()}
+                    </select>
+                </label>
+            })}
             <label>
                 <input type="checkbox" on:change=move |ev| {
                     only_free.set(event_target_checked(&ev));
@@ -374,6 +475,8 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
     let filter_slot = RwSignal::new(0u8);
     let filter_set = RwSignal::new(0u8);
     let only_free = RwSignal::new(false);
+    // Filtre par stat principale (affiché uniquement dans l'onglet Inventaire).
+    let filter_main = RwSignal::new(0u8);
     // Filtre spécifique au graphique (Top N).
     let filter_top = RwSignal::new(TopN::All);
     // Tri courant : aucune colonne sélectionnée par défaut (ordre d'origine).
@@ -408,20 +511,21 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
             {inventory_tab_bar(tab)}
 
             {move || if tab.get() == RunesTab::Analyse {
-                filter_bar_view(filter_slot, filter_set, only_free, Some(filter_top)).into_any()
+                filter_bar_view(filter_slot, filter_set, only_free, Some(filter_top), None).into_any()
             } else {
-                filter_bar_view(filter_slot, filter_set, only_free, None).into_any()
+                filter_bar_view(filter_slot, filter_set, only_free, None, Some(filter_main)).into_any()
             }}
 
             {move || match tab.get() {
                 RunesTab::Inventaire => {
                     let fs = filter_slot.get();
                     let fset = filter_set.get();
+                    let fmain = MainStatFilter::from_u8(filter_main.get());
                     let free = only_free.get();
                     let Some(b) = bx.get() else {
                         return view! { <p>"Aucun export chargé."</p> }.into_any();
                     };
-                    let mut runes = filtered_runes(&b, fs, fset, free);
+                    let mut runes = filtered_runes(&b, fs, fset, fmain, free);
                     if let Some(col) = sort_column.get() {
                         sort_runes(&mut runes, col, sort_ascending.get());
                     }
@@ -495,7 +599,7 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                     let Some(b) = bx.get() else {
                         return view! { <p>"Aucun export chargé."</p> }.into_any();
                     };
-                    let runes = filtered_runes(&b, fs, fset, free);
+                    let runes = filtered_runes(&b, fs, fset, MainStatFilter::Toutes, free);
                     // Efficiences de chaque rune, triées par efficience actuelle
                     // décroissante (None en fin) : c'est l'ordre de l'axe X.
                     let mut entries: Vec<RuneEfficiency> =
