@@ -160,80 +160,73 @@ pub fn grind_color(typ: u8, grind: u8) -> Option<&'static str> {
     }
 }
 
+/// Indicateur de gemme affiché à côté d'une sous-stat :
+/// - [`GemMarker::Applied`] : ligne gemmée au max → simple `⟲`.
+/// - [`GemMarker::Upgrade(gain)`] : ligne gemmée mais pas au max, ou meilleure
+///   stat à gemmer trouvée → `⟲ +xx` (gain en points d'efficience).
+/// - [`GemMarker::None`] : rien à afficher.
+#[derive(Clone, Copy, PartialEq)]
+pub enum GemMarker {
+    None,
+    /// Ligne déjà gemmée et à sa valeur max théorique.
+    Applied,
+    /// Gain d'efficience (points de %) si on monte cette ligne au max.
+    Upgrade(f64),
+}
+
 /// Vue d'une sous-stat de rune avec le bonus de meule coloré selon sa rareté
-/// (bleu = magique, violet = héroïque, orange = légendaire) et la part de
-/// gemme affichée `⟲ xxx`, par ex. `+8 PV% ` + `+9` en couleur + ` ⟲ 3`.
+/// (bleu = magique, violet = héroïque, orange = légendaire) et l'indicateur
+/// de gemme `marker` :
+/// - ligne gemmée au max → `⟲` gris ;
+/// - ligne gemmée non max, ou meilleure stat à gemmer → `⟲ +xx` vert-bleu.
 ///
-/// `gem_suggestion` vaut `Some(gain)` quand cette sous-stat est celle qu'il
-/// faut gemmer pour gagner le plus d'efficience : on affiche alors
-/// `⟲ +xx` (gain en points d'efficience) à la place du `⟲ xxx` de gemme
-/// appliquée.
-///
-/// Quand il n'y a ni meule ni gemme (ni suggestion), retourne un simple texte
-/// identique à [`effect_label`].
+/// Sans meule ni indicateur, retourne un simple texte identique à
+/// [`effect_label`].
 pub fn sub_effect_view(
     typ: u8,
     value: i32,
     innate: u8,
     grind: u8,
     gem: i32,
-    gem_suggestion: Option<f64>,
+    marker: GemMarker,
 ) -> AnyView {
     let base = effect_label(typ, value);
-    let gem_delta = if innate == 1 && gem > 0 { value - gem } else { 0 };
-    // La suggestion de gemme (⟲ +xx) a priorité sur la gemme déjà appliquée.
-    let suggestion = gem_suggestion.map(|g| format!(" ⟲ +{}", (g * 10.0).round() as i64 / 10));
+    let _ = (innate, gem); // la présence de la gemme est portée par `marker`
+    let marker_view = |m: GemMarker| -> AnyView {
+        match m {
+            GemMarker::None => view! {}.into_any(),
+            GemMarker::Applied => view! {
+                <span style="color:#666; font-weight:600;">" ⟲"</span>
+            }
+            .into_any(),
+            GemMarker::Upgrade(g) => {
+                let txt = format!(" ⟲ +{}", (g * 10.0).round() / 10.0);
+                view! {
+                    <span style="color:#0f766e; font-weight:600;">{txt}</span>
+                }
+                .into_any()
+            }
+        }
+    };
     if grind > 0 {
         let color = grind_color(typ, grind).unwrap_or("#2b6cb0");
-        if let Some(s) = &suggestion {
-            return view! {
-                <span style="white-space:nowrap;">
-                    {base}
-                    " "
-                    <span style=format!("color:{color}; font-weight:600;")>{"+"}{grind}</span>
-                    <span style="color:#0f766e; font-weight:600;">{s.clone()}</span>
-                </span>
-            }
-            .into_any();
-        }
-        if gem_delta > 0 {
-            view! {
-                <span style="white-space:nowrap;">
-                    {base}
-                    " "
-                    <span style=format!("color:{color}; font-weight:600;")>{"+"}{grind}</span>
-                    <span style="color:#666;">{" ⟲ "}{gem_delta}</span>
-                </span>
-            }
-            .into_any()
-        } else {
-            view! {
-                <span style="white-space:nowrap;">
-                    {base}
-                    " "
-                    <span style=format!("color:{color}; font-weight:600;")>{"+"}{grind}</span>
-                </span>
-            }
-            .into_any()
-        }
-    } else if let Some(s) = &suggestion {
         view! {
             <span style="white-space:nowrap;">
                 {base}
-                <span style="color:#0f766e; font-weight:600;">{s.clone()}</span>
-            </span>
-        }
-        .into_any()
-    } else if gem_delta > 0 {
-        view! {
-            <span style="white-space:nowrap;">
-                {base}
-                <span style="color:#666;">{" ⟲ "}{gem_delta}</span>
+                " "
+                <span style=format!("color:{color}; font-weight:600;")>{"+"}{grind}</span>
+                {marker_view(marker)}
             </span>
         }
         .into_any()
     } else {
-        view! { <span style="white-space:nowrap;">{base}</span> }.into_any()
+        view! {
+            <span style="white-space:nowrap;">
+                {base}
+                {marker_view(marker)}
+            </span>
+        }
+        .into_any()
     }
 }
 
@@ -246,7 +239,8 @@ pub fn grind_legend() -> impl IntoView {
             <span><span style="color:#2b6cb0; font-weight:700;">"+x"</span>" meule magique (bleu)"</span>
             <span><span style="color:#805ad5; font-weight:700;">"+x"</span>" meule héroïque (violet)"</span>
             <span><span style="color:#ed8b16; font-weight:700;">"+x"</span>" meule légendaire (orange)"</span>
-            <span><span style="color:#0f766e; font-weight:700;">"⟲ +xx"</span>" stat à gemmer (max d'efficience)"</span>
+            <span><span style="color:#666; font-weight:700;">"⟲"</span>" ligne gemmée au max"</span>
+            <span><span style="color:#0f766e; font-weight:700;">"⟲ +xx"</span>" gain si gemme max (ligne gemmée non max ou meilleure stat à gemmer)"</span>
         </div>
     }
 }

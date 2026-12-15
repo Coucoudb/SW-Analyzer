@@ -8,7 +8,8 @@ use model::Rune;
 use wasm_bindgen::JsCast;
 
 use super::helpers::{InventoryTab, effect_label, grind_legend, inventory_tab_bar, monster_name, set_label, sub_effect_view};
-use mechanics::best_sub_to_gem;
+use mechanics::{best_sub_to_gem, gem_max_gain};
+use super::helpers::GemMarker;
 use crate::state::AppState;
 
 /// Colonnes triables du tableau (les quatre colonnes d'efficacité).
@@ -536,7 +537,7 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                             <p style="color:#666">{runes.len()} " / " {total} " runes"</p>
                             {grind_legend()}
                             <p style="color:#666; font-size:0.8rem;">
-                            "* Max héroïque/légendaire = meules seules. Max légendaire + gemmes = meules légendaires + gemme au maximum sur les lignes gemmées."
+                            "* Max héroïque/légendaire = meules seules. Max légendaire + gemmes = meules légendaires + gemme au maximum sur les lignes gemmées.\n"
                             "Cliquez sur une colonne d’efficience pour trier (▲ croissant, ▼ décroissant)."
                         </p>
                             <table style="border-collapse:collapse; width:100%; font-size:0.85rem;">
@@ -569,16 +570,26 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                     key=|r| r.id
                                     children=move |r| {
                                     let owner = r.equipped_on.and_then(|uid| b.monster(uid)).map(|m| monster_name(m)).unwrap_or_else(|| "—".into());
-                                    // Sans ligne gemmée : on analyse les 4 sous-stats pour indiquer
-                                    // celle à gemmer (⟲ +xx = gain max d'efficience).
-                                    let gem_suggestion = if r.subs.iter().all(|s| s.gem <= 0) {
-                                        best_sub_to_gem(&r)
-                                    } else {
-                                        None
-                                    };
+                                    // Indicateur de gemme par sous-stat :
+                                    // - rune sans aucune gemme → on cherche la meilleure stat à
+                                    //   gemmer (⟲ +xx = gain max d'efficience vs stat max théorique) ;
+                                    // - ligne gemmée au max → ⟲ ;
+                                    // - ligne gemmée non max → ⟲ +xx (gain restant).
+                                    let has_gem = r.subs.iter().any(|s| s.gem > 0);
+                                    let best = if has_gem { None } else { best_sub_to_gem(&r) };
                                     let subs: Vec<AnyView> = r.subs.iter().enumerate().map(|(i, s)| {
-                                        let sug = gem_suggestion.and_then(|(idx, gain)| (idx == i).then_some(gain));
-                                        sub_effect_view(s.typ, s.value, s.innate, s.grind, s.gem, sug)
+                                        let marker = if s.gem > 0 {
+                                            // Ligne gemmée : ⟲ si déjà au max, sinon ⟲ +gain restant.
+                                            match gem_max_gain(&r, i) {
+                                                Some(g) if g > 1e-9 => GemMarker::Upgrade(g),
+                                                _ => GemMarker::Applied,
+                                            }
+                                        } else {
+                                            best.and_then(|(idx, gain)| (idx == i).then_some(gain))
+                                                .map(GemMarker::Upgrade)
+                                                .unwrap_or(GemMarker::None)
+                                        };
+                                        sub_effect_view(s.typ, s.value, s.innate, s.grind, s.gem, marker)
                                     }).collect();
                                     let innate = if r.innate.typ == 0 { "—".to_string() } else { effect_label(r.innate.typ, r.innate.value) };
                                     let efficiency = compute_rune_efficiency(&r);

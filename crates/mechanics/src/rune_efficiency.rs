@@ -63,6 +63,29 @@ pub fn best_sub_to_gem(rune: &Rune) -> Option<(usize, f64)> {
     best
 }
 
+/// Gain d'efficience (en points de %) apporté par une gemme max sur la
+/// sous-stat d'index `idx` — même formule que [`best_sub_to_gem`], utilisée
+/// pour les lignes déjà gemmées dont la valeur actuelle n'est pas le max.
+pub fn gem_max_gain(rune: &Rune, idx: usize) -> Option<f64> {
+    let sub = rune.subs.get(idx)?;
+    if sub.typ == 0 {
+        return None;
+    }
+    let max = substat_max(sub.typ, 6)?;
+    if max <= 0 {
+        return None;
+    }
+    let stat = StatType::from(sub.typ);
+    let weight = if matches!(stat, StatType::HpFlat | StatType::AtkFlat | StatType::DefFlat) {
+        0.5
+    } else {
+        1.0
+    };
+    let with_gem = max + i32::from(sub.grind);
+    let current = sub.value + i32::from(sub.grind);
+    Some(((with_gem - current) as f64 / max as f64 * weight / PERFECT_RUNE_TOTAL * 100.0).max(0.0))
+}
+
 pub fn compute_rune_efficiency(rune: &Rune) -> RuneEfficiency {
     let main = Some(1.0);
     let current = efficiency(rune, 6, main, SubstatValue::Current);
@@ -393,6 +416,20 @@ mod tests {
         // Rune sans sous-stat valide → None.
         let empty = make_rune(6, 8, 42);
         assert_eq!(best_sub_to_gem(&empty), None);
+    }
+
+    #[test]
+    fn gem_max_gain_is_zero_when_line_already_at_max() {
+        // ATQ% gemmée au max 6★ (40) : aucun gain restant.
+        let mut rune = make_rune(6, 8, 42);
+        rune.subs = vec![SubEffect { typ: 4, value: 40, innate: 1, grind: 0, gem: 20 }];
+        assert_eq!(gem_max_gain(&rune, 0), Some(0.0));
+        // ATQ% gemmée à 11 (depuis 8) : gain = (40-11)/40 / 2.8 * 100.
+        rune.subs = vec![SubEffect { typ: 4, value: 11, innate: 1, grind: 0, gem: 8 }];
+        let g = gem_max_gain(&rune, 0).unwrap();
+        assert!((g - (29.0 / 40.0) / 2.8 * 100.0).abs() < 1e-10);
+        // Index invalide → None.
+        assert_eq!(gem_max_gain(&rune, 5), None);
     }
 
     #[test]
