@@ -576,7 +576,9 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                                 <td>{set_label(r.set)}</td>
                                                 <td>{r.stars} "★ +" {r.level}</td>
                                                 <td>{effect_label(r.main.typ, r.main.value)}</td>
-                                                <td>{subs.join(", ")}</td>
+                                                <td>
+                                                    {subs.iter().map(|s| view! { <div style="white-space:nowrap;">{s.clone()}</div> }).collect_view()}
+                                                </td>
                                                 <td>{efficiency_label(efficiency.current)}</td>
                                                 <td>{efficiency_label(efficiency.without_grinds)}</td>
                                                 <td>{efficiency_label(efficiency.heroic_max)}</td>
