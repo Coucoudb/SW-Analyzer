@@ -7,7 +7,8 @@ use mechanics::{RuneEfficiency, compute_rune_efficiency};
 use model::Rune;
 use wasm_bindgen::JsCast;
 
-use super::helpers::{InventoryTab, effect_label, inventory_tab_bar, monster_name, set_label, sub_effect_view};
+use super::helpers::{InventoryTab, effect_label, grind_legend, inventory_tab_bar, monster_name, set_label, sub_effect_view};
+use mechanics::best_sub_to_gem;
 use crate::state::AppState;
 
 /// Colonnes triables du tableau (les quatre colonnes d'efficacité).
@@ -533,6 +534,7 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                     view! {
                         <div>
                             <p style="color:#666">{runes.len()} " / " {total} " runes"</p>
+                            {grind_legend()}
                             <p style="color:#666; font-size:0.8rem;">
                             "* Max héroïque/légendaire = meules seules. Max légendaire + gemmes = meules légendaires + gemme au maximum sur les lignes gemmées."
                             "Cliquez sur une colonne d’efficience pour trier (▲ croissant, ▼ décroissant)."
@@ -567,7 +569,17 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                     key=|r| r.id
                                     children=move |r| {
                                     let owner = r.equipped_on.and_then(|uid| b.monster(uid)).map(|m| monster_name(m)).unwrap_or_else(|| "—".into());
-                                    let subs: Vec<AnyView> = r.subs.iter().map(|s| sub_effect_view(s.typ, s.value, s.innate, s.grind, s.gem)).collect();
+                                    // Sans ligne gemmée : on analyse les 4 sous-stats pour indiquer
+                                    // celle à gemmer (⟲ +xx = gain max d'efficience).
+                                    let gem_suggestion = if r.subs.iter().all(|s| s.gem <= 0) {
+                                        best_sub_to_gem(&r)
+                                    } else {
+                                        None
+                                    };
+                                    let subs: Vec<AnyView> = r.subs.iter().enumerate().map(|(i, s)| {
+                                        let sug = gem_suggestion.and_then(|(idx, gain)| (idx == i).then_some(gain));
+                                        sub_effect_view(s.typ, s.value, s.innate, s.grind, s.gem, sug)
+                                    }).collect();
                                     let innate = if r.innate.typ == 0 { "—".to_string() } else { effect_label(r.innate.typ, r.innate.value) };
                                     let efficiency = compute_rune_efficiency(&r);
                                     view! {

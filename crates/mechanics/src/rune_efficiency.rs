@@ -24,6 +24,45 @@ pub struct RuneEfficiency {
 /// values, grinds and the pre-gem value (`sec_eff[i][4]`) separately, so
 /// grind variants add grind values and the gem variant adds the maximum
 /// gem upgrade on gemmed lines.
+/// Meilleure sous-stat à gemmer sur une rune, pour gagner le maximum
+/// d'efficience. Retourne `(index_dans_subs, gain_d_efficience_en_points)`.
+///
+/// Parmi les 4 sous-stats (`typ != 0`), on calcule pour chacune le gain
+/// d'efficience apporté par une gemme montée au maximum (la ligne atteint la
+/// valeur max 6★ de la stat, le grind actuel étant conservé) :
+/// `gain = (max - value - grind) / max * poids_fixe / 2.8 * 100`, clampé à ≥ 0.
+/// On retourne la ligne avec le plus grand gain (la première en cas d'égalité).
+/// Retourne `None` si la rune n'a aucune sous-stat valide.
+pub fn best_sub_to_gem(rune: &Rune) -> Option<(usize, f64)> {
+    let stars = 6;
+    let mut best: Option<(usize, f64)> = None;
+    for (i, sub) in rune.subs.iter().enumerate() {
+        if sub.typ == 0 {
+            continue;
+        }
+        let Some(max) = substat_max(sub.typ, stars) else { continue };
+        if max <= 0 {
+            continue;
+        }
+        let stat = StatType::from(sub.typ);
+        let weight = if matches!(stat, StatType::HpFlat | StatType::AtkFlat | StatType::DefFlat) {
+            0.5
+        } else {
+            1.0
+        };
+        // Valeur atteignable avec la gemme max : la ligne passe à `max`,
+        // le grind actuel s'ajoute par-dessus.
+        let with_gem = max + i32::from(sub.grind);
+        let current = sub.value + i32::from(sub.grind);
+        let gain = (with_gem - current) as f64 / max as f64 * weight / PERFECT_RUNE_TOTAL * 100.0;
+        let gain = gain.max(0.0);
+        if best.map(|(_, g)| gain > g).unwrap_or(true) {
+            best = Some((i, gain));
+        }
+    }
+    best
+}
+
 pub fn compute_rune_efficiency(rune: &Rune) -> RuneEfficiency {
     let main = Some(1.0);
     let current = efficiency(rune, 6, main, SubstatValue::Current);
@@ -328,6 +367,32 @@ mod tests {
         assert!((efficiency.legendary_max.unwrap() - legendary).abs() < 1e-10);
         assert!((efficiency.legendary_max_with_gems.unwrap() - with_gems).abs() < 1e-10);
         assert!(efficiency.legendary_max_with_gems.unwrap() > efficiency.legendary_max.unwrap());
+    }
+
+    #[test]
+    fn best_sub_to_gem_picks_the_highest_efficiency_gain() {
+        // 4 sous-stats, aucune gemmée. ATQ% 8 (max 40) rapportera plus que
+        // VIT 12 (max 30) ou PV% 5 (max 40) à valeur égale relative.
+        let mut rune = make_rune(6, 8, 42);
+        rune.subs = vec![
+            sub(4, 8, 0),   // ATQ% 8  → gain (40-8)/40 = 0.80
+            sub(8, 12, 0),  // VIT 12  → gain (30-12)/30 = 0.60
+            sub(2, 5, 0),   // PV% 5   → gain (40-5)/40  = 0.875  ← meilleure
+            sub(9, 6, 0),   // TC 6    → max 35, gain (35-6)/35 = 0.829
+        ];
+        let (idx, gain) = best_sub_to_gem(&rune).unwrap();
+        assert_eq!(idx, 2); // PV%
+        assert!((gain - (35.0 / 40.0) / 2.8 * 100.0).abs() < 1e-10);
+
+        // La stat fixe (PV plat) est pondérée à 0.5 : PV plat 300 (max 1875)
+        // gain (1875-300)/1875*0.5 = 0.42 < PV% → toujours PV%.
+        rune.subs.push(SubEffect { typ: 1, value: 300, innate: 0, grind: 0, gem: 0 });
+        let (idx, _) = best_sub_to_gem(&rune).unwrap();
+        assert_eq!(idx, 2);
+
+        // Rune sans sous-stat valide → None.
+        let empty = make_rune(6, 8, 42);
+        assert_eq!(best_sub_to_gem(&empty), None);
     }
 
     #[test]

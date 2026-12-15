@@ -164,13 +164,38 @@ pub fn grind_color(typ: u8, grind: u8) -> Option<&'static str> {
 /// (bleu = magique, violet = héroïque, orange = légendaire) et la part de
 /// gemme affichée `⟲ xxx`, par ex. `+8 PV% ` + `+9` en couleur + ` ⟲ 3`.
 ///
-/// Quand il n'y a ni meule ni gemme, retourne un simple texte identique à
-/// [`effect_label`].
-pub fn sub_effect_view(typ: u8, value: i32, innate: u8, grind: u8, gem: i32) -> AnyView {
+/// `gem_suggestion` vaut `Some(gain)` quand cette sous-stat est celle qu'il
+/// faut gemmer pour gagner le plus d'efficience : on affiche alors
+/// `⟲ +xx` (gain en points d'efficience) à la place du `⟲ xxx` de gemme
+/// appliquée.
+///
+/// Quand il n'y a ni meule ni gemme (ni suggestion), retourne un simple texte
+/// identique à [`effect_label`].
+pub fn sub_effect_view(
+    typ: u8,
+    value: i32,
+    innate: u8,
+    grind: u8,
+    gem: i32,
+    gem_suggestion: Option<f64>,
+) -> AnyView {
     let base = effect_label(typ, value);
     let gem_delta = if innate == 1 && gem > 0 { value - gem } else { 0 };
+    // La suggestion de gemme (⟲ +xx) a priorité sur la gemme déjà appliquée.
+    let suggestion = gem_suggestion.map(|g| format!(" ⟲ +{}", (g * 10.0).round() as i64 / 10));
     if grind > 0 {
         let color = grind_color(typ, grind).unwrap_or("#2b6cb0");
+        if let Some(s) = &suggestion {
+            return view! {
+                <span style="white-space:nowrap;">
+                    {base}
+                    " "
+                    <span style=format!("color:{color}; font-weight:600;")>{"+"}{grind}</span>
+                    <span style="color:#0f766e; font-weight:600;">{s.clone()}</span>
+                </span>
+            }
+            .into_any();
+        }
         if gem_delta > 0 {
             view! {
                 <span style="white-space:nowrap;">
@@ -191,6 +216,14 @@ pub fn sub_effect_view(typ: u8, value: i32, innate: u8, grind: u8, gem: i32) -> 
             }
             .into_any()
         }
+    } else if let Some(s) = &suggestion {
+        view! {
+            <span style="white-space:nowrap;">
+                {base}
+                <span style="color:#0f766e; font-weight:600;">{s.clone()}</span>
+            </span>
+        }
+        .into_any()
     } else if gem_delta > 0 {
         view! {
             <span style="white-space:nowrap;">
@@ -201,6 +234,20 @@ pub fn sub_effect_view(typ: u8, value: i32, innate: u8, grind: u8, gem: i32) -> 
         .into_any()
     } else {
         view! { <span style="white-space:nowrap;">{base}</span> }.into_any()
+    }
+}
+
+/// Légende des couleurs affichée en haut du tableau des runes :
+/// bleu = meule magique, violet = héroïque, orange = légendaire,
+/// ⟲ = stat à gemmer pour le max d'efficience.
+pub fn grind_legend() -> impl IntoView {
+    view! {
+        <div style="display:flex; gap:1.2rem; flex-wrap:wrap; font-size:0.8rem; color:#444; margin-bottom:0.4rem;">
+            <span><span style="color:#2b6cb0; font-weight:700;">"+x"</span>" meule magique (bleu)"</span>
+            <span><span style="color:#805ad5; font-weight:700;">"+x"</span>" meule héroïque (violet)"</span>
+            <span><span style="color:#ed8b16; font-weight:700;">"+x"</span>" meule légendaire (orange)"</span>
+            <span><span style="color:#0f766e; font-weight:700;">"⟲ +xx"</span>" stat à gemmer (max d'efficience)"</span>
+        </div>
     }
 }
 

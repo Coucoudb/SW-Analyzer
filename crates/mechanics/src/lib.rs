@@ -24,7 +24,9 @@ pub mod stats;
 #[allow(unused_imports)]
 pub use damage::{DamageBreakdown, DamageInput, ElementAdvantage, expected_damage};
 #[allow(unused_imports)]
-pub use rune_efficiency::{GrindTier, RuneEfficiency, compute_rune_efficiency, grind_tier};
+pub use rune_efficiency::{
+    GrindTier, RuneEfficiency, best_sub_to_gem, compute_rune_efficiency, grind_tier,
+};
 #[allow(unused_imports)]
 pub use runes::{
     RuneBonuses, SetBonus, compute_set_bonuses, rune_efficiency,
