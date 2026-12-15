@@ -694,7 +694,7 @@ fn ResultsPanel(opt: OptimizerState, base: mechanics::Stats, monster: Monster) -
                         let b_stats = b.stats;
                         let rune_rows: Vec<_> = b.runes.iter().map(|r| {
                             let subs: Vec<AnyView> = r.subs.iter()
-                                .map(|(t, v, g, gd)| sub_effect_view(*t, *v, u8::from(*gd > 0), *g, *v - *gd, GemMarker::None))
+                                .map(|(t, v, g, gd)| sub_effect_view(*t, *v, u8::from(*gd > 0), *g, *gd, GemMarker::None))
                                 .collect();
                             let main = format!("+{} {}{}", r.main_value, stat_label(r.main_typ), pct_suffix(r.main_typ));
                             let innate = if r.innate_typ > 0 {

@@ -63,18 +63,35 @@ pub fn best_sub_to_gem(rune: &Rune) -> Option<(usize, f64)> {
     best
 }
 
-/// Gain **en valeur de stat** (unités SW, ex. +32 pour de l'ACC%) apporté par
-/// une gemme max sur la sous-stat d'index `idx` : `max 6★ − valeur actuelle`.
-/// Utilisé pour l'affichage `⟲ +xx` ; le choix de la meilleure stat à gemmer
-/// sur une rune non gemmée reste basé sur le gain d'efficience
-/// ([`best_sub_to_gem`]).
+/// Valeur max **réaliste** d'une gemme sur la sous-stat `typ`, en unités de
+/// stat : classique (rune non antique) ou antique. Dans SW, une gemme
+/// légendaire sur rune classique porte la stat à sa valeur max de base
+/// (tableau 6★), et sur rune antique elle peut dépasser (jusqu'à ~1,2× le
+/// max classique selon la stat). On retient ici :
+/// - classique : `max 6★` de la stat ;
+/// - antique  : `max 6★ + gem_legendary_bonus`, plafonné à 1,2× le max 6★.
+pub fn gem_max_value(typ: u8, ancient: bool) -> Option<i32> {
+    let max = substat_max(typ, 6)?;
+    if !ancient {
+        return Some(max);
+    }
+    let bonus = grind_value(typ, GrindTier::Legendary);
+    let capped = ((max as f64) * 1.2).round() as i32;
+    Some((max + bonus).min(capped))
+}
+
+/// Gain **en valeur de stat** (unités SW) apporté par une gemme légendaire sur
+/// la sous-stat d'index `idx` : `gem_max_value − valeur actuelle` (valeur
+/// brute, gemme déjà appliquée incluse dans `value`). Utilisé pour l'affichage
+/// `⟲ +xx` ; le choix de la meilleure stat à gemmer sur une rune non gemmée
+/// reste basé sur le gain d'efficience ([`best_sub_to_gem`]).
 pub fn gem_stat_gain(rune: &Rune, idx: usize) -> Option<i32> {
     let sub = rune.subs.get(idx)?;
     if sub.typ == 0 {
         return None;
     }
-    let max = substat_max(sub.typ, 6)?;
-    Some((max - sub.value).max(0))
+    let target = gem_max_value(sub.typ, rune.ancient)?;
+    Some((target - sub.value).max(0))
 }
 
 /// Gain d'efficience (en points de %) apporté par une gemme max sur la
@@ -174,7 +191,7 @@ fn efficiency(
     let mut total = main?;
 
     if rune.innate.typ != 0 {
-        total += line_contribution(rune.innate.typ, rune.innate.value, 0, 0, stars, substat_value)?;
+        total += line_contribution(rune.innate.typ, rune.innate.value, 0, false, stars, substat_value)?;
     }
 
     for sub in &rune.subs {
@@ -183,7 +200,7 @@ fn efficiency(
                 sub.typ,
                 sub.value,
                 i32::from(sub.grind),
-                sub.gem,
+                sub.is_gemmed(),
                 stars,
                 substat_value,
             )?;
@@ -197,13 +214,12 @@ fn line_contribution(
     typ: u8,
     value: i32,
     current_grind: i32,
-    gem: i32,
+    gemmed: bool,
     stars: u8,
     substat_value: SubstatValue,
 ) -> Option<f64> {
     let max = substat_max(typ, stars)? as f64;
     let stat = StatType::from(typ);
-    let gemmed = gem > 0;
     let effective_value = match substat_value {
         SubstatValue::Current => value + current_grind,
         SubstatValue::GrindMax(tier) => value + grind_value(typ, tier).max(current_grind),
@@ -389,11 +405,11 @@ mod tests {
 
     #[test]
     fn legendary_max_with_gems_adds_max_gem_on_gemmed_lines() {
-        // Ligne ATQ% gemmée : value=11 (déjà gemmée depuis 8), pas de meule.
-        // Max 6★ ATQ% = 100. Grind légendaire max = 10.
-        // Variante gemmes : value atteint 100 (gemme max) + grind 10 → 110.
+        // Ligne ATQ% gemmée : value=11 (part gemme = 3), pas de meule.
+        // Max 6★ ATQ% = 40. Grind légendaire max = 10.
+        // Variante gemmes : value atteint 40 (gemme max) + grind 10 → 50.
         let mut rune = make_rune(6, 8, 42);
-        rune.subs = vec![SubEffect { typ: 4, value: 11, innate: 1, grind: 0, gem: 8 }];
+        rune.subs = vec![SubEffect { typ: 4, value: 11, innate: 1, grind: 0, gem: 3 }];
 
         let efficiency = compute_rune_efficiency(&rune);
         // ATQ% n'est pas une stat fixe : pas de division par 2.
@@ -433,17 +449,28 @@ mod tests {
     }
 
     #[test]
-    fn gem_stat_gain_is_max_minus_current_value() {
-        // ACC% 8 (typ 10, max 6★ = 35) → gain en stat = 27.
+    fn gem_stat_gain_is_gem_legendary_target_minus_current_value() {
+        // VIT 8 (typ 8) sur rune classique : max 6★ VIT = 30 → gemme légendaire
+        // cible 30, gain = +22.
         let mut rune = make_rune(6, 8, 42);
+        rune.subs = vec![sub(8, 8, 0)];
+        assert_eq!(gem_max_value(8, false), Some(30));
+        assert_eq!(gem_stat_gain(&rune, 0), Some(22));
+        // ACC% 8 (typ 10, max 6★ = 35) → gemme légendaire classique → 35, gain = 27.
         rune.subs = vec![sub(10, 8, 0)];
         assert_eq!(gem_stat_gain(&rune, 0), Some(27));
         // PV plat 300 (max 1875) → 1575.
         rune.subs = vec![SubEffect { typ: 1, value: 300, innate: 0, grind: 0, gem: 0 }];
         assert_eq!(gem_stat_gain(&rune, 0), Some(1575));
-        // Déjà au max → 0.
+        // Déjà à la valeur max atteignable → 0.
         rune.subs = vec![SubEffect { typ: 4, value: 40, innate: 1, grind: 0, gem: 20 }];
         assert_eq!(gem_stat_gain(&rune, 0), Some(0));
+        // Rune antique VIT 8 : cible = min(30 + 5, 30*1.2=36) = 35 → gain 27.
+        let mut ancient = make_rune(6, 8, 42);
+        ancient.ancient = true;
+        ancient.subs = vec![sub(8, 8, 0)];
+        assert_eq!(gem_max_value(8, true), Some(35));
+        assert_eq!(gem_stat_gain(&ancient, 0), Some(27));
         // Index invalide / stat inconnue → None.
         assert_eq!(gem_stat_gain(&rune, 9), None);
     }
@@ -454,8 +481,8 @@ mod tests {
         let mut rune = make_rune(6, 8, 42);
         rune.subs = vec![SubEffect { typ: 4, value: 40, innate: 1, grind: 0, gem: 20 }];
         assert_eq!(gem_max_gain(&rune, 0), Some(0.0));
-        // ATQ% gemmée à 11 (depuis 8) : gain = (40-11)/40 / 2.8 * 100.
-        rune.subs = vec![SubEffect { typ: 4, value: 11, innate: 1, grind: 0, gem: 8 }];
+        // ATQ% gemmée à 11 (part gemme = 3) : gain = (40-11)/40 / 2.8 * 100.
+        rune.subs = vec![SubEffect { typ: 4, value: 11, innate: 1, grind: 0, gem: 3 }];
         let g = gem_max_gain(&rune, 0).unwrap();
         assert!((g - (29.0 / 40.0) / 2.8 * 100.0).abs() < 1e-10);
         // Index invalide → None.

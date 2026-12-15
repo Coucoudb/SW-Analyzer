@@ -134,15 +134,14 @@ pub fn effect_label(typ: u8, value: i32) -> String {
 /// - no grind (`grind == 0`) → plain [`effect_label`] (e.g. `+13 DEF%`).
 ///
 /// `innate == 1` signifie que la ligne a été modifiée par une gemme/un
-/// enchantement : dans l'export SWEX, `value` contient déjà la valeur totale
-/// (base + gemme) et `gem` la valeur d'origine, donc la part ajoutée par la
-/// gemme est `value - gem`, affichée `⟲ xxx`.
+/// enchantement : dans l'export SWEX, `value` contient déjà la valeur gemmée
+/// et `gem` la part ajoutée par la gemme, affichée `⟲ xxx`.
 pub fn sub_effect_label(typ: u8, value: i32, innate: u8, grind: u8, gem: i32) -> String {
     let mut s = effect_label(typ, value);
     if grind > 0 {
         s.push_str(&format!(" +{grind}"));
     }
-    let gem_delta = if innate == 1 && gem > 0 { value - gem } else { 0 };
+    let gem_delta = if innate == 1 && gem > 0 { gem } else { 0 };
     if gem_delta > 0 {
         s.push_str(&format!(" ⟲ {gem_delta}"));
     }
@@ -277,9 +276,9 @@ mod tests {
     fn sub_effect_label_shows_grind_like_other_tools() {
         // Exemples de l'utilisateur : [2, 8, 0, 9] → "+8 PV% +9"
         assert_eq!(sub_effect_label(2, 8, 0, 9, 0), "+8 PV% +9");
-        // [4, 11, 1, 6, 8] → gemmée + meule : value=11 inclut la gemme (origine 8),
-        // la part de gemme est 11-8=3, affichée "⟲ 3"
-        assert_eq!(sub_effect_label(4, 11, 1, 6, 8), "+11 ATQ% +6 ⟲ 3");
+        // [4, 11, 1, 6, 3] → gemmée + meule : gem=3 est la part ajoutée par la
+        // gemme (value=11 inclut la gemme), affichée "⟲ 3"
+        assert_eq!(sub_effect_label(4, 11, 1, 6, 3), "+11 ATQ% +6 ⟲ 3");
         // [8, 20, 0, 5] → flat VIT + meule
         assert_eq!(sub_effect_label(8, 20, 0, 5, 0), "+20 VIT +5");
         // [6, 13, 0, 7] → DEF% + meule
@@ -289,8 +288,8 @@ mod tests {
     #[test]
     fn sub_effect_label_without_grind_or_gem_is_plain() {
         assert_eq!(sub_effect_label(6, 13, 0, 0, 0), "+13 DEF%");
-        // gemme seule, sans meule : ⟲ xxx
-        assert_eq!(sub_effect_label(8, 20, 1, 0, 15), "+20 VIT ⟲ 5");
+        // gemme seule, sans meule : ⟲ xxx (gem = part ajoutée)
+        assert_eq!(sub_effect_label(8, 20, 1, 0, 5), "+20 VIT ⟲ 5");
         assert_eq!(sub_effect_label(1, 2448, 0, 0, 0), "+2448 PV");
     }
 

@@ -573,24 +573,25 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                     // Indicateur de gemme par sous-stat :
                                     // - rune sans aucune gemme → on cherche la meilleure stat à
                                     //   gemmer (choix basé sur le gain d'efficience via
-                                    //   best_sub_to_gem, mais on affiche le gain en stat) ;
-                                    // - ligne gemmée au max → ⟲ ;
-                                    // - ligne gemmée non max → ⟲ +xx (gain en stat restant).
-                                    let has_gem = r.subs.iter().any(|s| s.gem > 0);
+                                    //   best_sub_to_gem, mais on affiche le gain en stat d'une
+                                    //   gemme légendaire : ⟲ +xx) ;
+                                    // - ligne gemmée au max atteignable → ⟲ ;
+                                    // - ligne gemmée mais encore améliorable → ⟲ +xx (gain restant).
+                                    let has_gem = r.subs.iter().any(|s| s.is_gemmed());
                                     let best = if has_gem { None } else { best_sub_to_gem(&r) };
                                     let subs: Vec<AnyView> = r.subs.iter().enumerate().map(|(i, s)| {
-                                        let marker = if s.gem > 0 {
-                                            // Ligne gemmée : ⟲ si déjà au max (gain efficience ~0),
-                                            // sinon ⟲ +gain en stat restant.
-                                            match gem_max_gain(&r, i) {
-                                                Some(g) if g > 1e-9 =>
-                                                    gem_stat_gain(&r, i).map(GemMarker::Upgrade).unwrap_or(GemMarker::Applied),
+                                        let marker = if s.is_gemmed() {
+                                            // Ligne gemmée : ⟲ si déjà à la valeur max atteignable
+                                            // (gemme légendaire), sinon ⟲ +gain en stat restant.
+                                            match gem_stat_gain(&r, i) {
+                                                Some(g) if g > 0 => GemMarker::Upgrade(g),
                                                 _ => GemMarker::Applied,
                                             }
                                         } else {
                                             best.and_then(|(idx, _eff_gain)| {
                                                 (idx == i).then(|| gem_stat_gain(&r, i))
                                                     .flatten()
+                                                    .filter(|g| *g > 0)
                                                     .map(GemMarker::Upgrade)
                                             }).unwrap_or(GemMarker::None)
                                         };

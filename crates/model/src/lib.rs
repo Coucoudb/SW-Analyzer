@@ -441,9 +441,10 @@ impl From<Effect> for EffectTuple {
 ///
 /// - index 2 (`innate`) : 1 when the line was modified by a gem/enchantment.
 /// - index 3 (`grind`)  : grindstone bonus applied to this line.
-/// - index 4 (`gem`)    : original value of the line **before** the gem was
-///   applied. SWEX stores the gemmed value in `value`; when `gem > 0` the
-///   gem-added portion is `value - gem` and can be displayed as `⟲ xxx`.
+/// - index 4 (`gem`)    : **0 when the line is NOT gemmed**; when the line IS
+///   gemmed (`innate == 1`), `gem` holds the value added by the gem (the
+///   SWEX export stores the post-gem value in `value`). The pre-gem value
+///   is therefore `value - gem` when `gem > 0`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "Vec<i32>", into = "Vec<i32>")]
 pub struct SubEffect {
@@ -451,18 +452,33 @@ pub struct SubEffect {
     pub value: i32,
     pub innate: u8,
     pub grind: u8,
-    /// Original value before gem/enchantment (0 = not gemmed).
+    /// Value added by the gem/enchantment (0 = line not gemmed).
     pub gem: i32,
 }
 
 impl SubEffect {
-    /// Gem-added portion of the line: `value - gem` when the line is gemmed
+    /// True when this line was modified by a gem/enchantment.
+    pub fn is_gemmed(&self) -> bool {
+        self.innate == 1 && self.gem > 0
+    }
+
+    /// Gem-added portion of the line: `gem` when the line is gemmed
     /// (`innate == 1` and `gem > 0`), else 0.
     pub fn gem_delta(&self) -> i32 {
-        if self.innate == 1 && self.gem > 0 {
-            self.value - self.gem
+        if self.is_gemmed() {
+            self.gem
         } else {
             0
+        }
+    }
+
+    /// Pre-gem (original) value of the line: `value - gem` when gemmed, else
+    /// `value`.
+    pub fn base_value(&self) -> i32 {
+        if self.is_gemmed() {
+            self.value - self.gem
+        } else {
+            self.value
         }
     }
 }
@@ -1062,7 +1078,7 @@ mod tests {
              "slot_no": 1, "rank": 5, "class": 6, "set_id": 3, "upgrade_limit": 15,
              "upgrade_curr": 15, "base_value": 421610, "sell_value": 128680,
              "pri_eff": [3, 160], "prefix_eff": [0, 0],
-             "sec_eff": [[11, 6, 0, 0, 0], [9, 10, 0, 0, 0], [4, 11, 1, 5, 8], [8, 21, 0, 5, 0]], "extra": 5}
+             "sec_eff": [[11, 6, 0, 0, 0], [9, 10, 0, 0, 0], [4, 11, 1, 5, 3], [8, 21, 0, 5, 0]], "extra": 5}
           ],
           "artifacts": [
             {"rid": 413933125, "occupied_id": 16909596150, "slot": 1, "type": 1,
@@ -1116,9 +1132,13 @@ mod tests {
         assert_eq!(equipped.subs[2].grind, 5);
         // subs[2] = [4, 11, 1, 5, 8] : gemmée (innate=1), value=11 inclut la gemme,
         // gem=8 est la valeur d'origine → la gemme a ajouté 3
+        // subs[2] = [4, 11, 1, 5, 3] : gemmée (innate=1), value=11 inclut la gemme,
+        // gem=3 est la part ajoutée par la gemme → valeur d'origine = 8
         assert_eq!(equipped.subs[2].innate, 1);
-        assert_eq!(equipped.subs[2].gem, 8);
+        assert_eq!(equipped.subs[2].is_gemmed(), true);
+        assert_eq!(equipped.subs[2].gem, 3);
         assert_eq!(equipped.subs[2].gem_delta(), 3);
+        assert_eq!(equipped.subs[2].base_value(), 8);
 
         let free: Vec<_> = bx.free_runes().collect();
         assert_eq!(free.len(), 1);
