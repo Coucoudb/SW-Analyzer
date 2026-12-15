@@ -693,7 +693,7 @@ fn ResultsPanel(opt: OptimizerState, base: mechanics::Stats, monster: Monster) -
                         let b = b.clone();
                         let b_stats = b.stats;
                         let rune_rows: Vec<_> = b.runes.iter().map(|r| {
-                            let subs: Vec<_> = r.subs.iter()
+                            let subs: Vec<AnyView> = r.subs.iter()
                                 .map(|(t, v, g)| sub_effect_view(*t, *v, 0, *g))
                                 .collect();
                             let main = format!("+{} {}{}", r.main_value, stat_label(r.main_typ), pct_suffix(r.main_typ));
@@ -709,7 +709,7 @@ fn ResultsPanel(opt: OptimizerState, base: mechanics::Stats, monster: Monster) -
                                     <td>{r.stars}"★+"{r.level}</td>
                                     <td>{main}</td>
                                     <td>{innate}</td>
-                                    <td>{subs.iter().map(|s| s.clone()).collect_view()}</td>
+                                    <td>{subs.into_iter().map(|s| view! { <span style="margin-right:0.4rem; white-space:nowrap;">{s}</span> }).collect_view()}</td>
                                 </tr>
                             }
                         }).collect();

@@ -161,7 +161,7 @@ pub fn grind_color(typ: u8, grind: u8) -> Option<&'static str> {
 ///
 /// Quand il n'y a pas de meule, retourne un simple texte identique à
 /// [`sub_effect_label`].
-pub fn sub_effect_view(typ: u8, value: i32, innate: u8, grind: u8) -> impl IntoView {
+pub fn sub_effect_view(typ: u8, value: i32, innate: u8, grind: u8) -> AnyView {
     let base = effect_label(typ, value);
     let gem = if innate == 1 { " (gemme)" } else { "" };
     if grind > 0 {

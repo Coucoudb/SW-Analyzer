@@ -567,7 +567,7 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                     key=|r| r.id
                                     children=move |r| {
                                     let owner = r.equipped_on.and_then(|uid| b.monster(uid)).map(|m| monster_name(m)).unwrap_or_else(|| "—".into());
-                                    let subs: Vec<_> = r.subs.iter().map(|s| sub_effect_view(s.typ, s.value, s.innate, s.grind)).collect();
+                                    let subs: Vec<AnyView> = r.subs.iter().map(|s| sub_effect_view(s.typ, s.value, s.innate, s.grind)).collect();
                                     let innate = if r.innate.typ == 0 { "—".to_string() } else { effect_label(r.innate.typ, r.innate.value) };
                                     let efficiency = compute_rune_efficiency(&r);
                                     view! {
@@ -579,7 +579,7 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                             <td>{effect_label(r.main.typ, r.main.value)}</td>
                                             <td>{innate}</td>
                                             <td>
-                                                    {subs.iter().map(|s| view! { <div style="white-space:nowrap;">{s.clone()}</div> }).collect_view()}
+                                                    {subs.into_iter().map(|s| view! { <div style="white-space:nowrap;">{s}</div> }).collect_view()}
                                                 </td>
                                                 <td>{efficiency_label(efficiency.current)}</td>
                                                 <td>{efficiency_label(efficiency.without_grinds)}</td>
