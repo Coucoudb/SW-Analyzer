@@ -45,10 +45,45 @@ enum SubstatValue {
     GrindMax(GrindTier),
 }
 
-#[derive(Clone, Copy)]
-enum GrindTier {
+/// Rareté d'une meule (grindstone) appliquée à une sous-stat de rune.
+///
+/// Dans Summoners War, les meules ont trois raretés : magique (bleu),
+/// héroïque (violet) et légendaire (orange). La valeur de meule détermine
+/// la rareté : on compare la valeur aux seuils héroïque/légendaire du type
+/// de stat (mêmes valeurs que [`grind_value`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GrindTier {
+    /// Meule magique (bleu) — valeur inférieure au max héroïque.
+    Magic,
+    /// Meule héroïque (violet) — valeur entre le max héroïque et le max légendaire.
     Heroic,
+    /// Meule légendaire (orange) — valeur au moins égale au max légendaire.
     Legendary,
+}
+
+/// Détermine la rareté d'une meule à partir de sa valeur appliquée `grind`
+/// sur une sous-stat de type `typ`.
+///
+/// - `grind == 0` → pas de meule, retourne `None`.
+/// - `grind >=` valeur légendaire → [`GrindTier::Legendary`].
+/// - `grind >=` valeur héroïque → [`GrindTier::Heroic`].
+/// - sinon → [`GrindTier::Magic`].
+///
+/// Les stats qui ne peuvent pas être meulées (TC, DC, RES, ACC — valeur
+/// héroïque/légendaire = 0) sont considérées comme magiques si `grind > 0`.
+pub fn grind_tier(typ: u8, grind: u8) -> Option<GrindTier> {
+    if grind == 0 {
+        return None;
+    }
+    let legendary = grind_value(typ, GrindTier::Legendary);
+    let heroic = grind_value(typ, GrindTier::Heroic);
+    if grind as i32 >= legendary && legendary > 0 {
+        Some(GrindTier::Legendary)
+    } else if grind as i32 >= heroic && heroic > 0 {
+        Some(GrindTier::Heroic)
+    } else {
+        Some(GrindTier::Magic)
+    }
 }
 
 fn efficiency(
@@ -140,6 +175,15 @@ fn grind_value(typ: u8, tier: GrindTier) -> i32 {
         CritRate | CritDmg | Resist | Accuracy | Other(_) => 0,
     };
     match tier {
+        // Une meule magique a une valeur fixe par stat (non utilisée pour les
+        // seuils de rareté, mais retournée pour être exhaustif).
+        GrindTier::Magic => match StatType::from(typ) {
+            HpFlat => 350,
+            HpPct | AtkPct | DefPct => 5,
+            AtkFlat | DefFlat => 18,
+            Spd => 3,
+            CritRate | CritDmg | Resist | Accuracy | Other(_) => 0,
+        },
         GrindTier::Heroic => heroic,
         GrindTier::Legendary => match StatType::from(typ) {
             HpFlat => 550,

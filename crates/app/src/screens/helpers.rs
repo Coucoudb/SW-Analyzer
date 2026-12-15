@@ -2,6 +2,7 @@
 //! conformément aux conventions du projet).
 
 use leptos::prelude::*;
+use mechanics::{GrindTier, grind_tier};
 use model::{Element, Monster, RuneSet, StatType};
 
 /// Onglet « Inventaire / Analyse » partagé par les écrans Runes et Artefacts.
@@ -141,6 +142,41 @@ pub fn sub_effect_label(typ: u8, value: i32, innate: u8, grind: u8) -> String {
         s.push_str(&format!(" +{grind}"));
     }
     s
+}
+
+/// Couleur associée à la rareté d'une meule (grindstone) :
+/// bleu pour magique, violet pour héroïque, orange pour légendaire.
+/// Retourne `None` quand il n'y a pas de meule (`grind == 0`).
+pub fn grind_color(typ: u8, grind: u8) -> Option<&'static str> {
+    match grind_tier(typ, grind)? {
+        GrindTier::Magic => Some("#2b6cb0"),     // bleu
+        GrindTier::Heroic => Some("#805ad5"),    // violet
+        GrindTier::Legendary => Some("#ed8b16"), // orange
+    }
+}
+
+/// Vue d'une sous-stat de rune avec la bonus de meule coloré selon sa rareté
+/// (bleu = magique, violet = héroïque, orange = légendaire), par ex.
+/// `+8 PV% ` + [`span`] `+9` en couleur.
+///
+/// Quand il n'y a pas de meule, retourne un simple texte identique à
+/// [`sub_effect_label`].
+pub fn sub_effect_view(typ: u8, value: i32, innate: u8, grind: u8) -> impl IntoView {
+    let base = effect_label(typ, value);
+    let gem = if innate == 1 { " (gemme)" } else { "" };
+    if grind > 0 {
+        let color = grind_color(typ, grind).unwrap_or("#2b6cb0");
+        view! {
+            <span style="white-space:nowrap;">
+                {base}{gem}
+                " "
+                <span style=format!("color:{color}; font-weight:600;")>{"+"}{grind}</span>
+            </span>
+        }
+        .into_any()
+    } else {
+        view! { <span style="white-space:nowrap;">{format!("{base}{gem}")}</span> }.into_any()
+    }
 }
 
 /// Monster display name: bestiary name if known, else `Monstre #master_id`.
