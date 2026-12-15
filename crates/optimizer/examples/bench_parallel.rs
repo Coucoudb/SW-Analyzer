@@ -71,6 +71,7 @@ fn make_rune(rng: &mut Rng, id: u64, slot: u8) -> Rune {
             value: v,
             innate: 0,
             grind: 0,
+            gem: 0,
         });
     }
     Rune {

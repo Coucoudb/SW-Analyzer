@@ -14,9 +14,9 @@ use crate::state::AppState;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SortColumn {
     Efficiency,
-    WithoutGrinds,
     HeroicMax,
     LegendaryMax,
+    LegendaryMaxWithGems,
 }
 
 /// Onglets de l'écran Runes (alias du type partagé Inventaire / Analyse).
@@ -114,9 +114,9 @@ fn sort_runes(runes: &mut Vec<Rune>, column: SortColumn, ascending: bool) {
         let e = compute_rune_efficiency(r);
         match column {
             SortColumn::Efficiency => e.current,
-            SortColumn::WithoutGrinds => e.without_grinds,
             SortColumn::HeroicMax => e.heroic_max,
             SortColumn::LegendaryMax => e.legendary_max,
+            SortColumn::LegendaryMaxWithGems => e.legendary_max_with_gems,
         }
     };
     runes.sort_by(|a, b| {
@@ -534,9 +534,9 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                         <div>
                             <p style="color:#666">{runes.len()} " / " {total} " runes"</p>
                             <p style="color:#666; font-size:0.8rem;">
-                                "* Max héroïque/légendaire sans gemmes (non identifiées dans l’export SWEX)."
-                                "Cliquez sur une colonne d’efficacité pour trier (▲ croissant, ▼ décroissant)."
-                            </p>
+                            "* Max héroïque/légendaire = meules seules. Max légendaire + gemmes = meules légendaires + gemme au maximum sur les lignes gemmées."
+                            "Cliquez sur une colonne d’efficience pour trier (▲ croissant, ▼ décroissant)."
+                        </p>
                             <table style="border-collapse:collapse; width:100%; font-size:0.85rem;">
                                 <thead>
                                     <tr style="text-align:left; border-bottom:2px solid #ccc;">
@@ -547,16 +547,16 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                             "Eff." {sort_arrow(SortColumn::Efficiency)}
                                         </th>
                                         <th style="cursor:pointer; user-select:none; white-space:nowrap;"
-                                            on:click=move |_| toggle_sort(SortColumn::WithoutGrinds)>
-                                            "Sans meules" {sort_arrow(SortColumn::WithoutGrinds)}
-                                        </th>
-                                        <th style="cursor:pointer; user-select:none; white-space:nowrap;"
                                             on:click=move |_| toggle_sort(SortColumn::HeroicMax)>
                                             "Max héroïque*" {sort_arrow(SortColumn::HeroicMax)}
                                         </th>
                                         <th style="cursor:pointer; user-select:none; white-space:nowrap;"
                                             on:click=move |_| toggle_sort(SortColumn::LegendaryMax)>
                                             "Max légendaire*" {sort_arrow(SortColumn::LegendaryMax)}
+                                        </th>
+                                        <th style="cursor:pointer; user-select:none; white-space:nowrap;"
+                                            on:click=move |_| toggle_sort(SortColumn::LegendaryMaxWithGems)>
+                                            "Max lég. + gemmes*" {sort_arrow(SortColumn::LegendaryMaxWithGems)}
                                         </th>
                                         <th>"Équipée sur"</th>
                                     </tr>
@@ -567,7 +567,7 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                     key=|r| r.id
                                     children=move |r| {
                                     let owner = r.equipped_on.and_then(|uid| b.monster(uid)).map(|m| monster_name(m)).unwrap_or_else(|| "—".into());
-                                    let subs: Vec<AnyView> = r.subs.iter().map(|s| sub_effect_view(s.typ, s.value, s.innate, s.grind)).collect();
+                                    let subs: Vec<AnyView> = r.subs.iter().map(|s| sub_effect_view(s.typ, s.value, s.innate, s.grind, s.gem)).collect();
                                     let innate = if r.innate.typ == 0 { "—".to_string() } else { effect_label(r.innate.typ, r.innate.value) };
                                     let efficiency = compute_rune_efficiency(&r);
                                     view! {
@@ -582,9 +582,9 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                                     {subs.into_iter().map(|s| view! { <div style="white-space:nowrap;">{s}</div> }).collect_view()}
                                                 </td>
                                                 <td>{efficiency_label(efficiency.current)}</td>
-                                                <td>{efficiency_label(efficiency.without_grinds)}</td>
                                                 <td>{efficiency_label(efficiency.heroic_max)}</td>
                                                 <td>{efficiency_label(efficiency.legendary_max)}</td>
+                                                <td>{efficiency_label(efficiency.legendary_max_with_gems)}</td>
                                                 <td>{owner}</td>
                                             </tr>
                                         }

@@ -127,19 +127,24 @@ pub fn effect_label(typ: u8, value: i32) -> String {
 /// Format a rune **substat** (`sec_eff` element) including its grindstone bonus
 /// and gem indicator, matching what other tools display:
 /// - `[2, 8, 0, 9]` → `+8 PV% +9`
-/// - `[4, 11, 1, 6]` → `+11 ATQ% (gemme) +6`
+/// - `[4, 11, 1, 6, 8]` → `+11 ATQ% +6 ⟲ 3` (gemmée : `value=11` inclut la
+///   gemme, `gem=8` est la valeur d'origine, donc la gemme a ajouté `11-8=3`,
+///   affichée avec le symbole `⟲ xxx`)
 /// - `[8, 20, 0, 5]` → `+20 VIT +5`
 /// - no grind (`grind == 0`) → plain [`effect_label`] (e.g. `+13 DEF%`).
 ///
-/// `innate == 1` means the line was modified with a gem/enchantment — shown
-/// as a `(gemme)` marker so it can be spotted at a glance.
-pub fn sub_effect_label(typ: u8, value: i32, innate: u8, grind: u8) -> String {
+/// `innate == 1` signifie que la ligne a été modifiée par une gemme/un
+/// enchantement : dans l'export SWEX, `value` contient déjà la valeur totale
+/// (base + gemme) et `gem` la valeur d'origine, donc la part ajoutée par la
+/// gemme est `value - gem`, affichée `⟲ xxx`.
+pub fn sub_effect_label(typ: u8, value: i32, innate: u8, grind: u8, gem: i32) -> String {
     let mut s = effect_label(typ, value);
-    if innate == 1 {
-        s.push_str(" (gemme)");
-    }
     if grind > 0 {
         s.push_str(&format!(" +{grind}"));
+    }
+    let gem_delta = if innate == 1 && gem > 0 { value - gem } else { 0 };
+    if gem_delta > 0 {
+        s.push_str(&format!(" ⟲ {gem_delta}"));
     }
     s
 }
@@ -155,27 +160,47 @@ pub fn grind_color(typ: u8, grind: u8) -> Option<&'static str> {
     }
 }
 
-/// Vue d'une sous-stat de rune avec la bonus de meule coloré selon sa rareté
-/// (bleu = magique, violet = héroïque, orange = légendaire), par ex.
-/// `+8 PV% ` + [`span`] `+9` en couleur.
+/// Vue d'une sous-stat de rune avec le bonus de meule coloré selon sa rareté
+/// (bleu = magique, violet = héroïque, orange = légendaire) et la part de
+/// gemme affichée `⟲ xxx`, par ex. `+8 PV% ` + `+9` en couleur + ` ⟲ 3`.
 ///
-/// Quand il n'y a pas de meule, retourne un simple texte identique à
-/// [`sub_effect_label`].
-pub fn sub_effect_view(typ: u8, value: i32, innate: u8, grind: u8) -> AnyView {
+/// Quand il n'y a ni meule ni gemme, retourne un simple texte identique à
+/// [`effect_label`].
+pub fn sub_effect_view(typ: u8, value: i32, innate: u8, grind: u8, gem: i32) -> AnyView {
     let base = effect_label(typ, value);
-    let gem = if innate == 1 { " (gemme)" } else { "" };
+    let gem_delta = if innate == 1 && gem > 0 { value - gem } else { 0 };
     if grind > 0 {
         let color = grind_color(typ, grind).unwrap_or("#2b6cb0");
+        if gem_delta > 0 {
+            view! {
+                <span style="white-space:nowrap;">
+                    {base}
+                    " "
+                    <span style=format!("color:{color}; font-weight:600;")>{"+"}{grind}</span>
+                    <span style="color:#666;">{" ⟲ "}{gem_delta}</span>
+                </span>
+            }
+            .into_any()
+        } else {
+            view! {
+                <span style="white-space:nowrap;">
+                    {base}
+                    " "
+                    <span style=format!("color:{color}; font-weight:600;")>{"+"}{grind}</span>
+                </span>
+            }
+            .into_any()
+        }
+    } else if gem_delta > 0 {
         view! {
             <span style="white-space:nowrap;">
-                {base}{gem}
-                " "
-                <span style=format!("color:{color}; font-weight:600;")>{"+"}{grind}</span>
+                {base}
+                <span style="color:#666;">{" ⟲ "}{gem_delta}</span>
             </span>
         }
         .into_any()
     } else {
-        view! { <span style="white-space:nowrap;">{format!("{base}{gem}")}</span> }.into_any()
+        view! { <span style="white-space:nowrap;">{base}</span> }.into_any()
     }
 }
 
@@ -207,20 +232,38 @@ mod tests {
 
     #[test]
     fn sub_effect_label_shows_grind_like_other_tools() {
-        // Exemples de l'utilisateur : [2, 8, 0, 9] → "8 PV% +9"
-        assert_eq!(sub_effect_label(2, 8, 0, 9), "+8 PV% +9");
-        // [4, 11, 1, 6] → gemmée + meule
-        assert_eq!(sub_effect_label(4, 11, 1, 6), "+11 ATQ% (gemme) +6");
+        // Exemples de l'utilisateur : [2, 8, 0, 9] → "+8 PV% +9"
+        assert_eq!(sub_effect_label(2, 8, 0, 9, 0), "+8 PV% +9");
+        // [4, 11, 1, 6, 8] → gemmée + meule : value=11 inclut la gemme (origine 8),
+        // la part de gemme est 11-8=3, affichée "⟲ 3"
+        assert_eq!(sub_effect_label(4, 11, 1, 6, 8), "+11 ATQ% +6 ⟲ 3");
         // [8, 20, 0, 5] → flat VIT + meule
-        assert_eq!(sub_effect_label(8, 20, 0, 5), "+20 VIT +5");
+        assert_eq!(sub_effect_label(8, 20, 0, 5, 0), "+20 VIT +5");
         // [6, 13, 0, 7] → DEF% + meule
-        assert_eq!(sub_effect_label(6, 13, 0, 7), "+13 DEF% +7");
+        assert_eq!(sub_effect_label(6, 13, 0, 7, 0), "+13 DEF% +7");
     }
 
     #[test]
     fn sub_effect_label_without_grind_or_gem_is_plain() {
-        assert_eq!(sub_effect_label(6, 13, 0, 0), "+13 DEF%");
-        assert_eq!(sub_effect_label(8, 20, 1, 0), "+20 VIT (gemme)");
-        assert_eq!(sub_effect_label(1, 2448, 0, 0), "+2448 PV");
+        assert_eq!(sub_effect_label(6, 13, 0, 0, 0), "+13 DEF%");
+        // gemme seule, sans meule : ⟲ xxx
+        assert_eq!(sub_effect_label(8, 20, 1, 0, 15), "+20 VIT ⟲ 5");
+        assert_eq!(sub_effect_label(1, 2448, 0, 0, 0), "+2448 PV");
+    }
+
+    #[test]
+    fn grind_color_matches_rarity_thresholds() {
+        use mechanics::GrindTier;
+        // Pas de meule → pas de couleur
+        assert_eq!(grind_color(2, 0), None);
+        // PV% (typ 2) : héroïque = 7, légendaire = 10
+        assert_eq!(grind_color(2, 5), Some("#2b6cb0")); // magique = bleu
+        assert_eq!(grind_color(2, 7), Some("#805ad5")); // héroïque = violet
+        assert_eq!(grind_color(2, 10), Some("#ed8b16")); // légendaire = orange
+        // Cohérence avec grind_tier
+        assert_eq!(
+            grind_color(8, 5).is_some(),
+            matches!(mechanics::grind_tier(8, 5), Some(GrindTier::Legendary))
+        );
     }
 }
