@@ -481,9 +481,9 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
     let filter_main = RwSignal::new(0u8);
     // Filtre spécifique au graphique (Top N).
     let filter_top = RwSignal::new(TopN::All);
-    // Tri courant : aucune colonne sélectionnée par défaut (ordre d'origine).
-    let sort_column = RwSignal::new(None::<SortColumn>);
-    let sort_ascending = RwSignal::new(true);
+    // Tri courant : par défaut, colonne « Eff. » en ordre décroissant.
+    let sort_column = RwSignal::new(Some(SortColumn::Efficiency));
+    let sort_ascending = RwSignal::new(false);
     // Onglet courant de l'écran Runes.
     let tab = RwSignal::new(InventoryTab::Inventaire);
 
