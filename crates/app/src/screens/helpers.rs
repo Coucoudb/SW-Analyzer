@@ -124,26 +124,23 @@ pub fn effect_label(typ: u8, value: i32) -> String {
     format!("+{} {}{}", value, stat_label(typ), if pct { "%" } else { "" })
 }
 
-/// Format a rune **substat** (`sec_eff` element) including its grindstone bonus
-/// and gem indicator, matching what other tools display:
+/// Format a rune **substat** (`sec_eff` element = `[stat_id, valeur, est_gemmee, meule]`)
+/// including its grindstone bonus, matching what other tools display:
 /// - `[2, 8, 0, 9]` → `+8 PV% +9`
-/// - `[4, 11, 1, 6, 8]` → `+11 ATQ% +6 ⟲ 3` (gemmée : `value=11` inclut la
-///   gemme, `gem=8` est la valeur d'origine, donc la gemme a ajouté `11-8=3`,
-///   affichée avec le symbole `⟲ xxx`)
+/// - `[4, 11, 1, 6]` → `+11 ATQ% +6 ⟲` (gemmée : `innate == 1`, la valeur 11
+///   inclut déjà la gemme ; on affiche juste le marqueur `⟲`)
 /// - `[8, 20, 0, 5]` → `+20 VIT +5`
 /// - no grind (`grind == 0`) → plain [`effect_label`] (e.g. `+13 DEF%`).
 ///
 /// `innate == 1` signifie que la ligne a été modifiée par une gemme/un
-/// enchantement : dans l'export SWEX, `value` contient déjà la valeur gemmée
-/// et `gem` la part ajoutée par la gemme, affichée `⟲ xxx`.
-pub fn sub_effect_label(typ: u8, value: i32, innate: u8, grind: u8, gem: i32) -> String {
+/// enchantement : dans l'export SWEX, `value` contient déjà la valeur gemmée.
+pub fn sub_effect_label(typ: u8, value: i32, innate: u8, grind: u8) -> String {
     let mut s = effect_label(typ, value);
     if grind > 0 {
         s.push_str(&format!(" +{grind}"));
     }
-    let gem_delta = if innate == 1 && gem > 0 { gem } else { 0 };
-    if gem_delta > 0 {
-        s.push_str(&format!(" ⟲ {gem_delta}"));
+    if innate == 1 {
+        s.push_str(" ⟲");
     }
     s
 }
@@ -188,11 +185,10 @@ pub fn sub_effect_view(
     value: i32,
     innate: u8,
     grind: u8,
-    gem: i32,
     marker: GemMarker,
 ) -> AnyView {
     let base = effect_label(typ, value);
-    let _ = (innate, gem); // la présence de la gemme est portée par `marker`
+    let _ = innate; // la présence de la gemme est portée par `marker`
     let marker_view = |m: GemMarker| -> AnyView {
         match m {
             GemMarker::None => view! {}.into_any(),
@@ -233,7 +229,7 @@ pub fn sub_effect_view(
 
 /// Légende des couleurs affichée en haut du tableau des runes :
 /// bleu = meule magique, violet = héroïque, orange = légendaire,
-/// ⟲ = stat à gemmer pour le max d'efficience.
+/// ⟲ = ligne gemmée, ⟲ +xx = gain restant avec une gemme légendaire max.
 pub fn grind_legend() -> impl IntoView {
     view! {
         <div style="display:flex; gap:1.2rem; flex-wrap:wrap; font-size:0.8rem; color:#444; margin-bottom:0.4rem;">
@@ -241,7 +237,7 @@ pub fn grind_legend() -> impl IntoView {
             <span><span style="color:#805ad5; font-weight:700;">"+x"</span>" meule héroïque (violet)"</span>
             <span><span style="color:#ed8b16; font-weight:700;">"+x"</span>" meule légendaire (orange)"</span>
             <span><span style="color:#666; font-weight:700;">"⟲"</span>" ligne gemmée au max"</span>
-            <span><span style="color:#0f766e; font-weight:700;">"⟲ +xx"</span>" gain en stat si gemme max (ligne gemmée non max ou meilleure stat à gemmer)"</span>
+            <span><span style="color:#0f766e; font-weight:700;">"⟲ +xx"</span>" gain en stat si gemme légendaire max (ligne gemmée non max)"</span>
         </div>
     }
 }
@@ -275,22 +271,21 @@ mod tests {
     #[test]
     fn sub_effect_label_shows_grind_like_other_tools() {
         // Exemples de l'utilisateur : [2, 8, 0, 9] → "+8 PV% +9"
-        assert_eq!(sub_effect_label(2, 8, 0, 9, 0), "+8 PV% +9");
-        // [4, 11, 1, 6, 3] → gemmée + meule : gem=3 est la part ajoutée par la
-        // gemme (value=11 inclut la gemme), affichée "⟲ 3"
-        assert_eq!(sub_effect_label(4, 11, 1, 6, 3), "+11 ATQ% +6 ⟲ 3");
+        assert_eq!(sub_effect_label(2, 8, 0, 9), "+8 PV% +9");
+        // [4, 11, 1, 6] → gemmée + meule : innate=1 → marqueur ⟲
+        assert_eq!(sub_effect_label(4, 11, 1, 6), "+11 ATQ% +6 ⟲");
         // [8, 20, 0, 5] → flat VIT + meule
-        assert_eq!(sub_effect_label(8, 20, 0, 5, 0), "+20 VIT +5");
+        assert_eq!(sub_effect_label(8, 20, 0, 5), "+20 VIT +5");
         // [6, 13, 0, 7] → DEF% + meule
-        assert_eq!(sub_effect_label(6, 13, 0, 7, 0), "+13 DEF% +7");
+        assert_eq!(sub_effect_label(6, 13, 0, 7), "+13 DEF% +7");
     }
 
     #[test]
     fn sub_effect_label_without_grind_or_gem_is_plain() {
-        assert_eq!(sub_effect_label(6, 13, 0, 0, 0), "+13 DEF%");
-        // gemme seule, sans meule : ⟲ xxx (gem = part ajoutée)
-        assert_eq!(sub_effect_label(8, 20, 1, 0, 5), "+20 VIT ⟲ 5");
-        assert_eq!(sub_effect_label(1, 2448, 0, 0, 0), "+2448 PV");
+        assert_eq!(sub_effect_label(6, 13, 0, 0), "+13 DEF%");
+        // gemme seule, sans meule : ⟲ (innate=1)
+        assert_eq!(sub_effect_label(8, 20, 1, 0), "+20 VIT ⟲");
+        assert_eq!(sub_effect_label(1, 2448, 0, 0), "+2448 PV");
     }
 
     #[test]

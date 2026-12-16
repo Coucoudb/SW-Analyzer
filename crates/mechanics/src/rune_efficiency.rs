@@ -348,7 +348,6 @@ mod tests {
             value,
             innate: 0,
             grind,
-            gem: 0,
         }
     }
 
@@ -425,7 +424,7 @@ mod tests {
         // Max 6★ ATQ% = 40. Grind légendaire max = 10.
         // Variante gemmes : value atteint 40 (gemme max) + grind 10 → 50.
         let mut rune = make_rune(6, 8, 42);
-        rune.subs = vec![SubEffect { typ: 4, value: 11, innate: 1, grind: 0, gem: 3 }];
+        rune.subs = vec![SubEffect { typ: 4, value: 11, innate: 1, grind: 0 }];
 
         let efficiency = compute_rune_efficiency(&rune);
         // ATQ% n'est pas une stat fixe : pas de division par 2.
@@ -455,7 +454,7 @@ mod tests {
 
         // La stat fixe (PV plat) est pondérée à 0.5 : PV plat 300 (max 1875)
         // gain (1875-300)/1875*0.5 = 0.42 < PV% → toujours PV%.
-        rune.subs.push(SubEffect { typ: 1, value: 300, innate: 0, grind: 0, gem: 0 });
+        rune.subs.push(SubEffect { typ: 1, value: 300, innate: 0, grind: 0 });
         let (idx, _) = best_sub_to_gem(&rune).unwrap();
         assert_eq!(idx, 2);
 
@@ -499,13 +498,13 @@ mod tests {
         ancient.subs = vec![sub(9, 7, 0)];
         assert_eq!(gem_stat_gain(&ancient, 0), Some(3));
         // PV plat 300 classique → cible 580 → +280.
-        rune.subs = vec![SubEffect { typ: 1, value: 300, innate: 0, grind: 0, gem: 0 }];
+        rune.subs = vec![SubEffect { typ: 1, value: 300, innate: 0, grind: 0 }];
         assert_eq!(gem_stat_gain(&rune, 0), Some(280));
         // ATQ flat (typ 3) 28 classique → cible 40 → +12.
         rune.subs = vec![sub(3, 28, 0)];
         assert_eq!(gem_stat_gain(&rune, 0), Some(12));
         // Déjà à la valeur max atteignable → 0.
-        rune.subs = vec![SubEffect { typ: 4, value: 13, innate: 1, grind: 0, gem: 4 }];
+        rune.subs = vec![SubEffect { typ: 4, value: 13, innate: 1, grind: 0 }];
         assert_eq!(gem_stat_gain(&rune, 0), Some(0));
         // Index invalide / stat inconnue → None.
         assert_eq!(gem_stat_gain(&rune, 9), None);
@@ -515,10 +514,10 @@ mod tests {
     fn gem_max_gain_is_zero_when_line_already_at_max() {
         // ATQ% gemmée au max 6★ (40) : aucun gain restant.
         let mut rune = make_rune(6, 8, 42);
-        rune.subs = vec![SubEffect { typ: 4, value: 40, innate: 1, grind: 0, gem: 20 }];
+        rune.subs = vec![SubEffect { typ: 4, value: 40, innate: 1, grind: 0 }];
         assert_eq!(gem_max_gain(&rune, 0), Some(0.0));
-        // ATQ% gemmée à 11 (part gemme = 3) : gain = (40-11)/40 / 2.8 * 100.
-        rune.subs = vec![SubEffect { typ: 4, value: 11, innate: 1, grind: 0, gem: 3 }];
+        // ATQ% gemmée à 11 : gain = (40-11)/40 / 2.8 * 100.
+        rune.subs = vec![SubEffect { typ: 4, value: 11, innate: 1, grind: 0 }];
         let g = gem_max_gain(&rune, 0).unwrap();
         assert!((g - (29.0 / 40.0) / 2.8 * 100.0).abs() < 1e-10);
         // Index invalide → None.

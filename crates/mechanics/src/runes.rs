@@ -370,9 +370,9 @@ mod tests {
     fn substats_counted() {
         let mut r = make_rune(2, RuneSet::Swift, 8, 42); // SPD main 42
         r.subs = vec![
-            SubEffect { typ: 9, value: 6, innate: 0, grind: 0, gem: 0 },   // CR 6
-            SubEffect { typ: 10, value: 7, innate: 0, grind: 0, gem: 0 },  // CD 7
-            SubEffect { typ: 4, value: 8, innate: 0, grind: 5, gem: 0 },   // ATK% 8
+            SubEffect { typ: 9, value: 6, innate: 0, grind: 0 },   // CR 6
+            SubEffect { typ: 10, value: 7, innate: 0, grind: 0 },  // CD 7
+            SubEffect { typ: 4, value: 8, innate: 0, grind: 5 },   // ATK% 8
         ];
         let refs = vec![&r];
         let rb = RuneBonuses::from_runes(&refs, None);
@@ -388,10 +388,10 @@ mod tests {
         let mut rune = make_rune(2, RuneSet::Swift, 4, 63);
         rune.stars = 5; // The variant still uses 6★ maxima and a main-stat score of 1.
         rune.subs = vec![
-            SubEffect { typ: 8, value: 12, innate: 0, grind: 0, gem: 0 },
-            SubEffect { typ: 5, value: 20, innate: 0, grind: 0, gem: 0 },
-            SubEffect { typ: 9, value: 9, innate: 0, grind: 0, gem: 0 },
-            SubEffect { typ: 10, value: 14, innate: 0, grind: 0, gem: 0 },
+            SubEffect { typ: 8, value: 12, innate: 0, grind: 0 },
+            SubEffect { typ: 5, value: 20, innate: 0, grind: 0 },
+            SubEffect { typ: 9, value: 9, innate: 0, grind: 0 },
+            SubEffect { typ: 10, value: 14, innate: 0, grind: 0 },
         ];
         assert!((rune_efficiency(&rune) - 78.571_428_571_4).abs() < 1e-8);
     }
@@ -401,8 +401,8 @@ mod tests {
         let mut rune = make_rune(2, RuneSet::Swift, 4, 63);
         rune.innate = Effect { typ: 8, value: 6 };
         rune.subs = vec![
-            SubEffect { typ: 8, value: 12, innate: 0, grind: 4, gem: 0 },
-            SubEffect { typ: 5, value: 20, innate: 0, grind: 10, gem: 0 },
+            SubEffect { typ: 8, value: 12, innate: 0, grind: 4 },
+            SubEffect { typ: 5, value: 20, innate: 0, grind: 10 },
         ];
 
         let base = rune_efficiency(&rune);

@@ -96,9 +96,8 @@ impl SortKey {
 
 /// One rune of a build, with its contribution breakdown for display.
 ///
-/// `subs` carries `(typ, value, grind, gem)` so the UI can show the grindstone
-/// bonus and the gem delta `⟲ xxx` alongside each substat
-/// (same data as `sec_eff[i] = [id, value, innate, grind, gem]`).
+/// `subs` carries `(typ, value, grind, innate)` so the UI can show the grindstone
+/// bonus alongside each substat (same data as `sec_eff[i] = [id, value, innate, grind]`).
 #[derive(Debug, Clone)]
 pub struct BuildRune {
     pub id: u64,
@@ -110,7 +109,7 @@ pub struct BuildRune {
     pub main_value: i32,
     pub innate_typ: u8,
     pub innate_value: i32,
-    pub subs: Vec<(u8, i32, u8, i32)>,
+    pub subs: Vec<(u8, i32, u8, u8)>,
 }
 
 impl BuildRune {
@@ -125,7 +124,7 @@ impl BuildRune {
             main_value: r.main.value,
             innate_typ: r.innate.typ,
             innate_value: r.innate.value,
-            subs: r.subs.iter().map(|s| (s.typ, s.value, s.grind, s.gem_delta())).collect(),
+            subs: r.subs.iter().map(|s| (s.typ, s.value, s.grind, s.innate)).collect(),
         }
     }
 }
@@ -1146,7 +1145,6 @@ mod tests {
                     value: *v,
                     innate: 0,
                     grind: 0,
-                    gem: 0,
                 })
                 .collect(),
             sell_value: 0,

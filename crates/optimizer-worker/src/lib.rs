@@ -68,9 +68,9 @@ pub struct BaseStatsDto {
 }
 
 /// Simplified rune for serialization.
-/// `subs` entries are `(typ, value, grind, gem_delta)` — the grindstone bonus and
-/// the gem-added portion are kept so the UI can display them next to each substat
-/// (mirrors `sec_eff[i] = [id, value, innate, grind, gem]`).
+/// `subs` entries are `(typ, value, grind, innate)` — the grindstone bonus and
+/// the gem flag are kept so the UI can display them next to each substat
+/// (mirrors `sec_eff[i] = [stat_id, value, est_gemmee, valeur_meule]`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RuneDto {
     pub id: u64,
@@ -82,7 +82,7 @@ pub struct RuneDto {
     pub main_value: i32,
     pub innate_typ: u8,
     pub innate_value: i32,
-    pub subs: Vec<(u8, i32, u8, i32)>,
+    pub subs: Vec<(u8, i32, u8, u8)>,
 }
 
 /// Simplified set requirement for serialization.
@@ -144,7 +144,7 @@ pub struct BuildDto {
 }
 
 /// Rune details included with each build.
-/// `subs` entries are `(typ, value, grind, gem_delta)`.
+/// `subs` entries are `(typ, value, grind, innate)`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BuildRuneDto {
     pub id: u64,
@@ -156,7 +156,7 @@ pub struct BuildRuneDto {
     pub main_value: i32,
     pub innate_typ: u8,
     pub innate_value: i32,
-    pub subs: Vec<(u8, i32, u8, i32)>,
+    pub subs: Vec<(u8, i32, u8, u8)>,
 }
 
 /// Stats for serialization.
@@ -228,12 +228,11 @@ impl From<RuneDto> for Rune {
             subs: dto
                 .subs
                 .into_iter()
-                .map(|(t, v, g, gd)| SubEffect {
+                .map(|(t, v, g, innate)| SubEffect {
                     typ: t,
                     value: v,
-                    innate: u8::from(gd > 0),
+                    innate,
                     grind: g,
-                    gem: v - gd,
                 })
                 .collect(),
             sell_value: 0,
@@ -255,7 +254,7 @@ impl From<&Rune> for RuneDto {
             main_value: r.main.value,
             innate_typ: r.innate.typ,
             innate_value: r.innate.value,
-            subs: r.subs.iter().map(|s| (s.typ, s.value, s.grind, s.gem_delta())).collect(),
+            subs: r.subs.iter().map(|s| (s.typ, s.value, s.grind, s.innate)).collect(),
         }
     }
 }

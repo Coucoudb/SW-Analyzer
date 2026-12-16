@@ -45,7 +45,7 @@ struct BuildRuneDto {
     main_value: i32,
     innate_typ: u8,
     innate_value: i32,
-    subs: Vec<(u8, i32, u8, i32)>,
+    subs: Vec<(u8, i32, u8, u8)>,
 }
 
 /// Outcome of an optimization run, sent back from the background task.
@@ -125,9 +125,9 @@ struct BaseStatsDto {
     accuracy: i32,
 }
 
-/// Rune DTO — `subs` entries are `(typ, value, grind, gem_delta)` so the detail
-/// view can show the grindstone bonus and the gem delta `⟲ xxx` next to each
-/// substat.
+/// Rune DTO — `subs` entries are `(typ, value, grind, innate)` so the detail
+/// view can show the grindstone bonus next to each substat and mark gemmed
+/// lines (`innate == 1`).
 #[derive(Debug, Clone, Serialize)]
 struct RuneDto {
     id: u64,
@@ -139,7 +139,7 @@ struct RuneDto {
     main_value: i32,
     innate_typ: u8,
     innate_value: i32,
-    subs: Vec<(u8, i32, u8, i32)>,
+    subs: Vec<(u8, i32, u8, u8)>,
 }
 
 /// Set requirement DTO
@@ -273,7 +273,7 @@ fn params_to_dto(params: &OptimizeParams) -> OptimizeRequestDto {
                 main_value: r.main.value,
                 innate_typ: r.innate.typ,
                 innate_value: r.innate.value,
-                subs: r.subs.iter().map(|s| (s.typ, s.value, s.grind, s.gem_delta())).collect(),
+                subs: r.subs.iter().map(|s| (s.typ, s.value, s.grind, s.innate)).collect(),
             })
             .collect(),
         allowed_sets: params.allowed_sets.iter().map(|s| u8::from(*s)).collect(),
@@ -329,7 +329,7 @@ fn build_dto_to_build(dto: &BuildDto) -> Build {
                 main_value: r.main_value,
                 innate_typ: r.innate_typ,
                 innate_value: r.innate_value,
-                subs: r.subs.iter().map(|&(t, v, g, gd)| (t, v, g, gd)).collect(),
+                subs: r.subs.iter().map(|&(t, v, g, innate)| (t, v, g, innate)).collect(),
             })
             .collect(),
         stats: Stats {
