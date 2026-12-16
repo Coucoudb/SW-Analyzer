@@ -7,16 +7,18 @@ use mechanics::{RuneEfficiency, compute_rune_efficiency};
 use model::Rune;
 use wasm_bindgen::JsCast;
 
-use super::helpers::{InventoryTab, effect_label, inventory_tab_bar, monster_name, set_label, sub_effect_label};
+use super::helpers::{InventoryTab, effect_label, grind_legend, inventory_tab_bar, monster_name, set_label, sub_effect_view};
+use mechanics::gem_stat_gain;
+use super::helpers::GemMarker;
 use crate::state::AppState;
 
 /// Colonnes triables du tableau (les quatre colonnes d'efficacité).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SortColumn {
     Efficiency,
-    WithoutGrinds,
     HeroicMax,
     LegendaryMax,
+    LegendaryMaxWithGems,
 }
 
 /// Onglets de l'écran Runes (alias du type partagé Inventaire / Analyse).
@@ -114,9 +116,9 @@ fn sort_runes(runes: &mut Vec<Rune>, column: SortColumn, ascending: bool) {
         let e = compute_rune_efficiency(r);
         match column {
             SortColumn::Efficiency => e.current,
-            SortColumn::WithoutGrinds => e.without_grinds,
             SortColumn::HeroicMax => e.heroic_max,
             SortColumn::LegendaryMax => e.legendary_max,
+            SortColumn::LegendaryMaxWithGems => e.legendary_max_with_gems,
         }
     };
     runes.sort_by(|a, b| {
@@ -479,9 +481,9 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
     let filter_main = RwSignal::new(0u8);
     // Filtre spécifique au graphique (Top N).
     let filter_top = RwSignal::new(TopN::All);
-    // Tri courant : aucune colonne sélectionnée par défaut (ordre d'origine).
-    let sort_column = RwSignal::new(None::<SortColumn>);
-    let sort_ascending = RwSignal::new(true);
+    // Tri courant : par défaut, colonne « Eff. » en ordre décroissant.
+    let sort_column = RwSignal::new(Some(SortColumn::Efficiency));
+    let sort_ascending = RwSignal::new(false);
     // Onglet courant de l'écran Runes.
     let tab = RwSignal::new(InventoryTab::Inventaire);
 
@@ -533,10 +535,11 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                     view! {
                         <div>
                             <p style="color:#666">{runes.len()} " / " {total} " runes"</p>
+                            {grind_legend()}
                             <p style="color:#666; font-size:0.8rem;">
-                                "* Max héroïque/légendaire sans gemmes (non identifiées dans l’export SWEX)."
-                                "Cliquez sur une colonne d’efficacité pour trier (▲ croissant, ▼ décroissant)."
-                            </p>
+                            "* Max héroïque/légendaire = meules seules. Max légendaire + gemmes = meules légendaires + gemme au maximum sur les lignes gemmées.\n"
+                            "Cliquez sur une colonne d’efficience pour trier (▲ croissant, ▼ décroissant)."
+                        </p>
                             <table style="border-collapse:collapse; width:100%; font-size:0.85rem;">
                                 <thead>
                                     <tr style="text-align:left; border-bottom:2px solid #ccc;">
@@ -547,16 +550,16 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                             "Eff." {sort_arrow(SortColumn::Efficiency)}
                                         </th>
                                         <th style="cursor:pointer; user-select:none; white-space:nowrap;"
-                                            on:click=move |_| toggle_sort(SortColumn::WithoutGrinds)>
-                                            "Sans meules" {sort_arrow(SortColumn::WithoutGrinds)}
-                                        </th>
-                                        <th style="cursor:pointer; user-select:none; white-space:nowrap;"
                                             on:click=move |_| toggle_sort(SortColumn::HeroicMax)>
                                             "Max héroïque*" {sort_arrow(SortColumn::HeroicMax)}
                                         </th>
                                         <th style="cursor:pointer; user-select:none; white-space:nowrap;"
                                             on:click=move |_| toggle_sort(SortColumn::LegendaryMax)>
                                             "Max légendaire*" {sort_arrow(SortColumn::LegendaryMax)}
+                                        </th>
+                                        <th style="cursor:pointer; user-select:none; white-space:nowrap;"
+                                            on:click=move |_| toggle_sort(SortColumn::LegendaryMaxWithGems)>
+                                            "Max lég. + gemmes*" {sort_arrow(SortColumn::LegendaryMaxWithGems)}
                                         </th>
                                         <th>"Équipée sur"</th>
                                     </tr>
@@ -567,7 +570,24 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                     key=|r| r.id
                                     children=move |r| {
                                     let owner = r.equipped_on.and_then(|uid| b.monster(uid)).map(|m| monster_name(m)).unwrap_or_else(|| "—".into());
-                                    let subs: Vec<String> = r.subs.iter().map(|s| sub_effect_label(s.typ, s.value, s.innate, s.grind)).collect();
+                                    // Indicateur de gemme par sous-stat (best_sub_to_gem désactivé) :
+                                    // - ligne gemmée (innate == 1) au max atteignable → ⟲ ;
+                                    // - ligne gemmée mais encore améliorable avec une gemme
+                                    //   légendaire → ⟲ +xx (gain en stat restant) ;
+                                    // - ligne non gemmée → aucun marqueur.
+                                    let subs: Vec<AnyView> = r.subs.iter().enumerate().map(|(i, s)| {
+                                        let marker = if s.is_gemmed() {
+                                            // Ligne gemmée : ⟲ si déjà à la valeur max atteignable
+                                            // (gemme légendaire), sinon ⟲ +gain en stat restant.
+                                            match gem_stat_gain(&r, i) {
+                                                Some(g) if g > 0 => GemMarker::Upgrade(g),
+                                                _ => GemMarker::Applied,
+                                            }
+                                        } else {
+                                            GemMarker::None
+                                        };
+                                        sub_effect_view(s.typ, s.value, s.innate, s.grind, marker)
+                                    }).collect();
                                     let innate = if r.innate.typ == 0 { "—".to_string() } else { effect_label(r.innate.typ, r.innate.value) };
                                     let efficiency = compute_rune_efficiency(&r);
                                     view! {
@@ -579,12 +599,12 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                             <td>{effect_label(r.main.typ, r.main.value)}</td>
                                             <td>{innate}</td>
                                             <td>
-                                                    {subs.iter().map(|s| view! { <div style="white-space:nowrap;">{s.clone()}</div> }).collect_view()}
+                                                    {subs.into_iter().map(|s| view! { <div style="white-space:nowrap;">{s}</div> }).collect_view()}
                                                 </td>
                                                 <td>{efficiency_label(efficiency.current)}</td>
-                                                <td>{efficiency_label(efficiency.without_grinds)}</td>
                                                 <td>{efficiency_label(efficiency.heroic_max)}</td>
                                                 <td>{efficiency_label(efficiency.legendary_max)}</td>
+                                                <td>{efficiency_label(efficiency.legendary_max_with_gems)}</td>
                                                 <td>{owner}</td>
                                             </tr>
                                         }

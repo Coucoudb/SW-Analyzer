@@ -68,8 +68,9 @@ pub struct BaseStatsDto {
 }
 
 /// Simplified rune for serialization.
-/// `subs` entries are `(typ, value, grind)` — the grindstone bonus is kept so the
-/// UI can display it next to each substat (mirrors `sec_eff[i][3]`).
+/// `subs` entries are `(typ, value, grind, innate)` — the grindstone bonus and
+/// the gem flag are kept so the UI can display them next to each substat
+/// (mirrors `sec_eff[i] = [stat_id, value, est_gemmee, valeur_meule]`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RuneDto {
     pub id: u64,
@@ -81,7 +82,7 @@ pub struct RuneDto {
     pub main_value: i32,
     pub innate_typ: u8,
     pub innate_value: i32,
-    pub subs: Vec<(u8, i32, u8)>,
+    pub subs: Vec<(u8, i32, u8, u8)>,
 }
 
 /// Simplified set requirement for serialization.
@@ -143,7 +144,7 @@ pub struct BuildDto {
 }
 
 /// Rune details included with each build.
-/// `subs` entries are `(typ, value, grind)`.
+/// `subs` entries are `(typ, value, grind, innate)`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BuildRuneDto {
     pub id: u64,
@@ -155,7 +156,7 @@ pub struct BuildRuneDto {
     pub main_value: i32,
     pub innate_typ: u8,
     pub innate_value: i32,
-    pub subs: Vec<(u8, i32, u8)>,
+    pub subs: Vec<(u8, i32, u8, u8)>,
 }
 
 /// Stats for serialization.
@@ -227,10 +228,10 @@ impl From<RuneDto> for Rune {
             subs: dto
                 .subs
                 .into_iter()
-                .map(|(t, v, g)| SubEffect {
+                .map(|(t, v, g, innate)| SubEffect {
                     typ: t,
                     value: v,
-                    innate: 0,
+                    innate,
                     grind: g,
                 })
                 .collect(),
@@ -253,7 +254,7 @@ impl From<&Rune> for RuneDto {
             main_value: r.main.value,
             innate_typ: r.innate.typ,
             innate_value: r.innate.value,
-            subs: r.subs.iter().map(|s| (s.typ, s.value, s.grind)).collect(),
+            subs: r.subs.iter().map(|s| (s.typ, s.value, s.grind, s.innate)).collect(),
         }
     }
 }
@@ -703,7 +704,7 @@ mod tests {
             main_value: 63,
             innate_typ: 0,
             innate_value: 0,
-            subs: vec![(1, 8, 0), (3, 5, 9)],
+            subs: vec![(1, 8, 0, 0), (3, 5, 9, 2)],
         };
         let encoded = serde_json::to_value(&dto).unwrap();
         let decoded: BuildRuneDto = serde_json::from_value(encoded.clone()).unwrap();
@@ -712,7 +713,7 @@ mod tests {
         assert_eq!(decoded.subs, dto.subs);
         assert_eq!(encoded["id"], 21);
         assert_eq!(encoded["slot"], 4);
-        assert_eq!(encoded["subs"], json!([[1, 8, 0], [3, 5, 9]]));
+        assert_eq!(encoded["subs"], json!([[1, 8, 0, 0], [3, 5, 9, 2]]));
 
         let build = BuildDto {
             rune_ids: [0; 6],

@@ -10,7 +10,7 @@ use leptos::prelude::*;
 use model::{Monster, RuneSet, StatType};
 use optimizer::{MinStats, OptimizeParams, SetRequirement, SortKey};
 
-use super::helpers::{element_color, element_label, monster_name, set_label, stat_label, sub_effect_label};
+use super::helpers::{GemMarker, element_color, element_label, monster_name, set_label, stat_label, sub_effect_view};
 use crate::state::AppState;
 use crate::team::{OptimizationStatus, OptimizerConfig, OptimizerState};
 use crate::worker::{cancel_optimization, run_optimization};
@@ -693,8 +693,8 @@ fn ResultsPanel(opt: OptimizerState, base: mechanics::Stats, monster: Monster) -
                         let b = b.clone();
                         let b_stats = b.stats;
                         let rune_rows: Vec<_> = b.runes.iter().map(|r| {
-                            let subs: Vec<String> = r.subs.iter()
-                                .map(|(t, v, g)| sub_effect_label(*t, *v, 0, *g))
+                            let subs: Vec<AnyView> = r.subs.iter()
+                                .map(|(t, v, g, innate)| sub_effect_view(*t, *v, *innate, *g, GemMarker::None))
                                 .collect();
                             let main = format!("+{} {}{}", r.main_value, stat_label(r.main_typ), pct_suffix(r.main_typ));
                             let innate = if r.innate_typ > 0 {
@@ -709,7 +709,7 @@ fn ResultsPanel(opt: OptimizerState, base: mechanics::Stats, monster: Monster) -
                                     <td>{r.stars}"★+"{r.level}</td>
                                     <td>{main}</td>
                                     <td>{innate}</td>
-                                    <td>{subs.join(", ")}</td>
+                                    <td>{subs.into_iter().map(|s| view! { <span style="margin-right:0.4rem; white-space:nowrap;">{s}</span> }).collect_view()}</td>
                                 </tr>
                             }
                         }).collect();

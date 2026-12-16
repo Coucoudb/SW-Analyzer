@@ -2,6 +2,7 @@
 //! conformément aux conventions du projet).
 
 use leptos::prelude::*;
+use mechanics::{GrindTier, grind_tier};
 use model::{Element, Monster, RuneSet, StatType};
 
 /// Onglet « Inventaire / Analyse » partagé par les écrans Runes et Artefacts.
@@ -123,24 +124,122 @@ pub fn effect_label(typ: u8, value: i32) -> String {
     format!("+{} {}{}", value, stat_label(typ), if pct { "%" } else { "" })
 }
 
-/// Format a rune **substat** (`sec_eff` element) including its grindstone bonus
-/// and gem indicator, matching what other tools display:
+/// Format a rune **substat** (`sec_eff` element = `[stat_id, valeur, est_gemmee, meule]`)
+/// including its grindstone bonus, matching what other tools display:
 /// - `[2, 8, 0, 9]` → `+8 PV% +9`
-/// - `[4, 11, 1, 6]` → `+11 ATQ% (gemme) +6`
+/// - `[4, 11, 1, 6]` → `+11 ATQ% +6 ⟲` (gemmée : `innate == 1`, la valeur 11
+///   inclut déjà la gemme ; on affiche juste le marqueur `⟲`)
 /// - `[8, 20, 0, 5]` → `+20 VIT +5`
 /// - no grind (`grind == 0`) → plain [`effect_label`] (e.g. `+13 DEF%`).
 ///
-/// `innate == 1` means the line was modified with a gem/enchantment — shown
-/// as a `(gemme)` marker so it can be spotted at a glance.
+/// `innate == 1` signifie que la ligne a été modifiée par une gemme/un
+/// enchantement : dans l'export SWEX, `value` contient déjà la valeur gemmée.
 pub fn sub_effect_label(typ: u8, value: i32, innate: u8, grind: u8) -> String {
     let mut s = effect_label(typ, value);
-    if innate == 1 {
-        s.push_str(" (gemme)");
-    }
     if grind > 0 {
         s.push_str(&format!(" +{grind}"));
     }
+    if innate == 1 {
+        s.push_str(" ⟲");
+    }
     s
+}
+
+/// Couleur associée à la rareté d'une meule (grindstone) :
+/// bleu pour magique, violet pour héroïque, orange pour légendaire.
+/// Retourne `None` quand il n'y a pas de meule (`grind == 0`).
+pub fn grind_color(typ: u8, grind: u8) -> Option<&'static str> {
+    match grind_tier(typ, grind)? {
+        GrindTier::Magic => Some("#2b6cb0"),     // bleu
+        GrindTier::Heroic => Some("#805ad5"),    // violet
+        GrindTier::Legendary => Some("#ed8b16"), // orange
+    }
+}
+
+/// Indicateur de gemme affiché à côté d'une sous-stat :
+/// - [`GemMarker::Applied`] : ligne gemmée au max → simple `⟲`.
+/// - [`GemMarker::Upgrade(stat_gain)`] : ligne gemmée mais pas au max, ou
+///   meilleure stat à gemmer trouvée → `⟲ +xx` où `xx` est le **gain en
+///   valeur de stat** (unités SW) si on monte la gemme au max.
+/// - [`GemMarker::None`] : rien à afficher.
+#[derive(Clone, Copy, PartialEq)]
+pub enum GemMarker {
+    None,
+    /// Ligne déjà gemmée et à sa valeur max théorique.
+    Applied,
+    /// Gain en valeur de stat (unités SW) si on monte cette ligne au max.
+    Upgrade(i32),
+}
+
+/// Vue d'une sous-stat de rune avec le bonus de meule coloré selon sa rareté
+/// (bleu = magique, violet = héroïque, orange = légendaire) et l'indicateur
+/// de gemme `marker` :
+/// - ligne gemmée au max → `⟲` gris ;
+/// - ligne gemmée non max, ou meilleure stat à gemmer → `⟲ +xx` vert-bleu
+///   (`xx` = gain en stat, pas en efficience).
+///
+/// Sans meule ni indicateur, retourne un simple texte identique à
+/// [`effect_label`].
+pub fn sub_effect_view(
+    typ: u8,
+    value: i32,
+    innate: u8,
+    grind: u8,
+    marker: GemMarker,
+) -> AnyView {
+    let base = effect_label(typ, value);
+    let _ = innate; // la présence de la gemme est portée par `marker`
+    let marker_view = |m: GemMarker| -> AnyView {
+        match m {
+            GemMarker::None => view! {}.into_any(),
+            GemMarker::Applied => view! {
+                <span style="color:#666; font-weight:600;">" ⟲"</span>
+            }
+            .into_any(),
+            GemMarker::Upgrade(g) => {
+                let txt = format!(" ⟲ +{g}");
+                view! {
+                    <span style="color:#0f766e; font-weight:600;">{txt}</span>
+                }
+                .into_any()
+            }
+        }
+    };
+    if grind > 0 {
+        let color = grind_color(typ, grind).unwrap_or("#2b6cb0");
+        view! {
+            <span style="white-space:nowrap;">
+                {base}
+                " "
+                <span style=format!("color:{color}; font-weight:600;")>{"+"}{grind}</span>
+                {marker_view(marker)}
+            </span>
+        }
+        .into_any()
+    } else {
+        view! {
+            <span style="white-space:nowrap;">
+                {base}
+                {marker_view(marker)}
+            </span>
+        }
+        .into_any()
+    }
+}
+
+/// Légende des couleurs affichée en haut du tableau des runes :
+/// bleu = meule magique, violet = héroïque, orange = légendaire,
+/// ⟲ = ligne gemmée, ⟲ +xx = gain restant avec une gemme légendaire max.
+pub fn grind_legend() -> impl IntoView {
+    view! {
+        <div style="display:flex; gap:1.2rem; flex-wrap:wrap; font-size:0.8rem; color:#444; margin-bottom:0.4rem;">
+            <span><span style="color:#2b6cb0; font-weight:700;">"+x"</span>" meule magique (bleu)"</span>
+            <span><span style="color:#805ad5; font-weight:700;">"+x"</span>" meule héroïque (violet)"</span>
+            <span><span style="color:#ed8b16; font-weight:700;">"+x"</span>" meule légendaire (orange)"</span>
+            <span><span style="color:#666; font-weight:700;">"⟲"</span>" ligne gemmée au max"</span>
+            <span><span style="color:#0f766e; font-weight:700;">"⟲ +xx"</span>" gain en stat si gemme légendaire max (ligne gemmée non max)"</span>
+        </div>
+    }
 }
 
 /// Monster display name: bestiary name if known, else `Monstre #master_id`.
@@ -171,10 +270,10 @@ mod tests {
 
     #[test]
     fn sub_effect_label_shows_grind_like_other_tools() {
-        // Exemples de l'utilisateur : [2, 8, 0, 9] → "8 PV% +9"
+        // Exemples de l'utilisateur : [2, 8, 0, 9] → "+8 PV% +9"
         assert_eq!(sub_effect_label(2, 8, 0, 9), "+8 PV% +9");
-        // [4, 11, 1, 6] → gemmée + meule
-        assert_eq!(sub_effect_label(4, 11, 1, 6), "+11 ATQ% (gemme) +6");
+        // [4, 11, 1, 6] → gemmée + meule : innate=1 → marqueur ⟲
+        assert_eq!(sub_effect_label(4, 11, 1, 6), "+11 ATQ% +6 ⟲");
         // [8, 20, 0, 5] → flat VIT + meule
         assert_eq!(sub_effect_label(8, 20, 0, 5), "+20 VIT +5");
         // [6, 13, 0, 7] → DEF% + meule
@@ -184,7 +283,24 @@ mod tests {
     #[test]
     fn sub_effect_label_without_grind_or_gem_is_plain() {
         assert_eq!(sub_effect_label(6, 13, 0, 0), "+13 DEF%");
-        assert_eq!(sub_effect_label(8, 20, 1, 0), "+20 VIT (gemme)");
+        // gemme seule, sans meule : ⟲ (innate=1)
+        assert_eq!(sub_effect_label(8, 20, 1, 0), "+20 VIT ⟲");
         assert_eq!(sub_effect_label(1, 2448, 0, 0), "+2448 PV");
+    }
+
+    #[test]
+    fn grind_color_matches_rarity_thresholds() {
+        use mechanics::GrindTier;
+        // Pas de meule → pas de couleur
+        assert_eq!(grind_color(2, 0), None);
+        // PV% (typ 2) : héroïque = 7, légendaire = 10
+        assert_eq!(grind_color(2, 5), Some("#2b6cb0")); // magique = bleu
+        assert_eq!(grind_color(2, 7), Some("#805ad5")); // héroïque = violet
+        assert_eq!(grind_color(2, 10), Some("#ed8b16")); // légendaire = orange
+        // Cohérence avec grind_tier
+        assert_eq!(
+            grind_color(8, 5).is_some(),
+            matches!(mechanics::grind_tier(8, 5), Some(GrindTier::Legendary))
+        );
     }
 }

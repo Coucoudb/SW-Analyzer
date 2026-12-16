@@ -436,8 +436,14 @@ impl From<Effect> for EffectTuple {
     }
 }
 
-/// `[type, value, innate, grind]` substat used by `sec_eff`.
-/// SWEX encodes it as a JSON array (trailing fields may be absent).
+/// `[stat_id, valeur_stat, est_gemmee, valeur_meule]` substat used by `sec_eff`.
+/// SWEX encodes it as a 4-element JSON array (trailing fields may be absent).
+///
+/// - index 0 (`typ`)    : stat id (1-12, see [`StatType`]).
+/// - index 1 (`value`)  : current substat value — **includes** any gem/enchantment
+///   but **excludes** the grindstone bonus.
+/// - index 2 (`innate`) : 0 = normal, 1 = modified by a gem/enchantment.
+/// - index 3 (`grind`)  : grindstone bonus applied to this line (0 = no grind).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "Vec<i32>", into = "Vec<i32>")]
 pub struct SubEffect {
@@ -445,6 +451,13 @@ pub struct SubEffect {
     pub value: i32,
     pub innate: u8,
     pub grind: u8,
+}
+
+impl SubEffect {
+    /// True when this line was modified by a gem/enchantment.
+    pub fn is_gemmed(&self) -> bool {
+        self.innate == 1
+    }
 }
 
 impl From<Vec<i32>> for SubEffect {
@@ -1041,7 +1054,7 @@ mod tests {
              "slot_no": 1, "rank": 5, "class": 6, "set_id": 3, "upgrade_limit": 15,
              "upgrade_curr": 15, "base_value": 421610, "sell_value": 128680,
              "pri_eff": [3, 160], "prefix_eff": [0, 0],
-             "sec_eff": [[11, 6, 0, 0], [9, 10, 0, 0], [4, 6, 0, 5], [8, 21, 0, 5]], "extra": 5}
+             "sec_eff": [[11, 6, 0, 0], [9, 10, 0, 0], [4, 11, 1, 5], [8, 21, 0, 5]], "extra": 5}
           ],
           "artifacts": [
             {"rid": 413933125, "occupied_id": 16909596150, "slot": 1, "type": 1,
@@ -1092,6 +1105,12 @@ mod tests {
         assert_eq!(equipped.slot, 1);
         assert_eq!(equipped.main, Effect { typ: 3, value: 160 });
         assert_eq!(equipped.subs.len(), 4);
+        // subs[2] = [4, 11, 1, 5] : stat_id=4 (ATQ%), value=11 (inclut la gemme
+        // car innate=1), innate=1 (gemmée), grind=5 (meule). sec_eff = 4 éléments.
+        assert_eq!(equipped.subs[2].typ, 4);
+        assert_eq!(equipped.subs[2].value, 11);
+        assert_eq!(equipped.subs[2].innate, 1);
+        assert_eq!(equipped.subs[2].is_gemmed(), true);
         assert_eq!(equipped.subs[2].grind, 5);
 
         let free: Vec<_> = bx.free_runes().collect();
