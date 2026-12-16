@@ -99,7 +99,7 @@ pub fn gem_max_value(typ: u8, ancient: bool) -> Option<i32> {
 /// Gain **en valeur de stat** (unités SW) apporté par une gemme légendaire sur
 /// la sous-stat d'index `idx` : `gem_max_value − valeur actuelle` (valeur
 /// brute, gemme déjà appliquée incluse dans `value`). Utilisé pour l'affichage
-/// `⟲ +xx` ; le choix de la meilleure stat à gemmer sur une rune non gemmée
+/// `⟲ +x` ; le choix de la meilleure stat à gemmer sur une rune non gemmée
 /// reste basé sur le gain d'efficience ([`best_sub_to_gem`]).
 pub fn gem_stat_gain(rune: &Rune, idx: usize) -> Option<i32> {
     let sub = rune.subs.get(idx)?;

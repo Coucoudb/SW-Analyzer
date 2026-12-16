@@ -543,7 +543,7 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                             <table style="border-collapse:collapse; width:100%; font-size:0.85rem;">
                                 <thead>
                                     <tr style="text-align:left; border-bottom:2px solid #ccc;">
-                                        <th>"ID"</th><th>"Slot"</th><th>"Set"</th><th>"★/niv."</th>
+                                        <th>"Type"</th><th>"Slot"</th><th>"Set"</th><th>"★/niv."</th>
                                         <th>"Principale"</th><th>"Innate"</th><th>"Sous-stats"</th>
                                         <th style="cursor:pointer; user-select:none; white-space:nowrap;"
                                             on:click=move |_| toggle_sort(SortColumn::Efficiency)>
@@ -573,7 +573,7 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                     // Indicateur de gemme par sous-stat (best_sub_to_gem désactivé) :
                                     // - ligne gemmée (innate == 1) au max atteignable → ⟲ ;
                                     // - ligne gemmée mais encore améliorable avec une gemme
-                                    //   légendaire → ⟲ +xx (gain en stat restant) ;
+                                    //   légendaire → ⟲ +x (gain en stat restant) ;
                                     // - ligne non gemmée → aucun marqueur.
                                     let subs: Vec<AnyView> = r.subs.iter().enumerate().map(|(i, s)| {
                                         let marker = if s.is_gemmed() {
@@ -592,7 +592,7 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                     let efficiency = compute_rune_efficiency(&r);
                                     view! {
                                         <tr style="border-bottom:1px solid #eee;">
-                                            <td><code style="font-size:0.75rem">{r.id}</code></td>
+                                            <td>{if r.ancient { "Antique" } else { "Normal" }}</td>
                                             <td>{r.slot}</td>
                                             <td>{set_label(r.set)}</td>
                                             <td>{r.stars} "★ +" {r.level}</td>
