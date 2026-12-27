@@ -159,7 +159,7 @@ pub fn grind_color(typ: u8, grind: u8) -> Option<&'static str> {
 /// Indicateur de gemme affiché à côté d'une sous-stat :
 /// - [`GemMarker::Applied`] : ligne gemmée au max → simple `⟲`.
 /// - [`GemMarker::Upgrade(stat_gain)`] : ligne gemmée mais pas au max, ou
-///   meilleure stat à gemmer trouvée → `⟲ +xx` où `xx` est le **gain en
+///   meilleure stat à gemmer trouvée → `⟲ +x` où `xx` est le **gain en
 ///   valeur de stat** (unités SW) si on monte la gemme au max.
 /// - [`GemMarker::None`] : rien à afficher.
 #[derive(Clone, Copy, PartialEq)]
@@ -175,7 +175,7 @@ pub enum GemMarker {
 /// (bleu = magique, violet = héroïque, orange = légendaire) et l'indicateur
 /// de gemme `marker` :
 /// - ligne gemmée au max → `⟲` gris ;
-/// - ligne gemmée non max, ou meilleure stat à gemmer → `⟲ +xx` vert-bleu
+/// - ligne gemmée non max, ou meilleure stat à gemmer → `⟲ +x` vert-bleu
 ///   (`xx` = gain en stat, pas en efficience).
 ///
 /// Sans meule ni indicateur, retourne un simple texte identique à
@@ -229,7 +229,7 @@ pub fn sub_effect_view(
 
 /// Légende des couleurs affichée en haut du tableau des runes :
 /// bleu = meule magique, violet = héroïque, orange = légendaire,
-/// ⟲ = ligne gemmée, ⟲ +xx = gain restant avec une gemme légendaire max.
+/// ⟲ = ligne gemmée, ⟲ +x = gain restant avec une gemme légendaire max.
 pub fn grind_legend() -> impl IntoView {
     view! {
         <div style="display:flex; gap:1.2rem; flex-wrap:wrap; font-size:0.8rem; color:#444; margin-bottom:0.4rem;">
@@ -237,7 +237,7 @@ pub fn grind_legend() -> impl IntoView {
             <span><span style="color:#805ad5; font-weight:700;">"+x"</span>" meule héroïque (violet)"</span>
             <span><span style="color:#ed8b16; font-weight:700;">"+x"</span>" meule légendaire (orange)"</span>
             <span><span style="color:#666; font-weight:700;">"⟲"</span>" ligne gemmée au max"</span>
-            <span><span style="color:#0f766e; font-weight:700;">"⟲ +xx"</span>" gain en stat si gemme légendaire max (ligne gemmée non max)"</span>
+            <span><span style="color:#0f766e; font-weight:700;">"⟲ +x"</span>" gain en stat si gemme légendaire max (ligne gemmée non max)"</span>
         </div>
     }
 }
