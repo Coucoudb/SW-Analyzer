@@ -465,6 +465,18 @@ th.cursor:hover, td.cursor:hover {
   display: flex;
   justify-content: space-between;
   gap: 0.5rem;
+  align-items: center;
+}
+
+.monster-count {
+  background: var(--primary);
+  color: #01121c;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.05rem 0.4rem;
+  border-radius: 0.4rem;
+  margin-left: 0.3rem;
+  white-space: nowrap;
 }
 
 .monster-card .name {

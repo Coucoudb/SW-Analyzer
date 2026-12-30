@@ -51,24 +51,29 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
                 // Star filter compares against the STATIC `base_stars` from the
                 // bestiary entry — NOT the current `m.stars`, which may be higher
                 // after evolution / awakening / upgrade during gameplay.
-                let mut monsters: Vec<Monster> = b.monsters.iter()
-                    .filter(|m| {
-                        let base = data::bestiary_entry(m.master_id)
-                            .map(|e| e.base_stars)
-                            .unwrap_or(0);
-                        (fe == 0 || u8::from(m.element) == fe) && (fs == 0 || base == fs)
-                    })
-                    .cloned()
-                    .collect();
-                monsters.sort_by_key(|m| m.master_id);
+                let mut monster_counts: std::collections::HashMap<u64, (Monster, usize)> =
+                    std::collections::HashMap::new();
+                for m in b.monsters.iter() {
+                    let base = data::bestiary_entry(m.master_id)
+                        .map(|e| e.base_stars)
+                        .unwrap_or(0);
+                    if (fe == 0 || u8::from(m.element) == fe) && (fs == 0 || base == fs) {
+                        let entry = monster_counts.entry(m.unit_id).or_insert((m.clone(), 0));
+                        entry.1 += 1;
+                    }
+                }
+                let mut monsters: Vec<(Monster, usize)> =
+                    monster_counts.into_iter().map(|(_, (m, c))| (m, c)).collect();
+                monsters.sort_by_key(|(m, _)| m.master_id);
                 let total = b.monsters.len();
+                let distinct = monsters.len();
                 view! {
-                    <p class="muted">{monsters.len()} " / " {total} " monstres"</p>
+                    <p class="muted">{distinct} " / " {total} " monstres"</p>
                     <div class="grid monsters">
                         <For
                             each=move || monsters.clone()
-                            key=|m| m.unit_id
-                            children=move |m| {
+                            key=|(m, _)| m.unit_id
+                            children=move |(m, count)| {
                                 let name = monster_name(&m);
                                 let el = m.element;
                                 let ns = native_stars(&m);
@@ -91,6 +96,7 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
                                             <div style="display:flex; flex-direction:column;">
                                                 <div class="name-row">
                                                     <strong class="name">{name}</strong>
+                                                    {if count > 1 { view! { <span class="monster-count">"x" {count}</span> }.into_any() } else { view! {}.into_any() }}
                                                     <span class=move || format!("element element-{}", u8::from(el))>{element_label(el)}</span>
                                                 </div>
                                         <div class="stars">
