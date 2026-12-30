@@ -303,43 +303,43 @@ fn EfficiencyChart(
     view! {
         <div>
             <svg viewBox=format!("0 0 {CHART_W} {CHART_H}")
-                 style="width:100%; max-width:900px; height:auto; border:1px solid #ddd; border-radius:6px; background:#fff; cursor:crosshair;"
+                 class="chart-svg"
                  on:mousemove=on_mouse_move
                  on:mouseleave=move |_| hover.set(None)>
                 // Axes
                 <line x1=MARGIN_L y1={CHART_H - MARGIN_B} x2={CHART_W - MARGIN_R} y2={CHART_H - MARGIN_B}
-                      stroke="#999" stroke-width="1"/>
+                      class="chart-axis"/>
                 <line x1=MARGIN_L y1={MARGIN_T} x2=MARGIN_L y2={CHART_H - MARGIN_B}
-                      stroke="#999" stroke-width="1"/>
+                      class="chart-axis"/>
                 // Graduations Y
                 {y_ticks.iter().map(|(py, label, _v)| {
                     view! {
                         <g>
-                            <line x1={MARGIN_L - 4.0} y1=*py x2=MARGIN_L y2=*py stroke="#999" stroke-width="1"/>
-                            <line x1=MARGIN_L y1=*py x2={CHART_W - MARGIN_R} y2=*py stroke="#eee" stroke-width="1"/>
-                            <text x={MARGIN_L - 8.0} y={*py + 4.0} text-anchor="end" font-size="11" fill="#666">{label.clone()}</text>
+                            <line x1={MARGIN_L - 4.0} y1=*py x2=MARGIN_L y2=*py class="chart-tick"/>
+                            <line x1=MARGIN_L y1=*py x2={CHART_W - MARGIN_R} y2=*py class="chart-grid"/>
+                            <text x={MARGIN_L - 8.0} y={*py + 4.0} text-anchor="end" font-size="11" class="chart-label">{label.clone()}</text>
                         </g>
                     }
                 }).collect_view()}
                 // Graduations X
                 {x_ticks.iter().map(|(px, label)| view! {
                     <g>
-                        <line x1=*px y1={CHART_H - MARGIN_B} x2=*px y2={CHART_H - MARGIN_B + 4.0} stroke="#999" stroke-width="1"/>
-                        <text x=*px y={CHART_H - MARGIN_B + 18.0} text-anchor="middle" font-size="11" fill="#666">{label.clone()}</text>
+                        <line x1=*px y1={CHART_H - MARGIN_B} x2=*px y2={CHART_H - MARGIN_B + 4.0} class="chart-tick"/>
+                        <text x=*px y={CHART_H - MARGIN_B + 18.0} text-anchor="middle" font-size="11" class="chart-label">{label.clone()}</text>
                     </g>
                 }).collect_view()}
                 // Titres d'axes
-                <text x={(CHART_W + MARGIN_L - MARGIN_R) / 2.0} y={CHART_H - 6.0} text-anchor="middle" font-size="12" fill="#444">
+                <text x={(CHART_W + MARGIN_L - MARGIN_R) / 2.0} y={CHART_H - 6.0} text-anchor="middle" font-size="12" class="chart-label">
                     "Nombre de runes"
                 </text>
-                <text x="16" y={(CHART_H - MARGIN_B + MARGIN_T) / 2.0} text-anchor="middle" font-size="12" fill="#444"
+                <text x="16" y={(CHART_H - MARGIN_B + MARGIN_T) / 2.0} text-anchor="middle" font-size="12" class="chart-label"
                       transform=format!("rotate(-90 16 {})", (CHART_H - MARGIN_B + MARGIN_T) / 2.0)>
                     "Efficience (%)"
                 </text>
                 // Courbes : bleu = actuelle, violet = max héroïque, orange = max légendaire
-                <polyline points=p_legendary fill="none" stroke="#ed8b16" stroke-width="2"/>
-                <polyline points=p_heroic fill="none" stroke="#805ad5" stroke-width="2"/>
-                <polyline points=p_current fill="none" stroke="#2b6cb0" stroke-width="2.5"/>
+                <polyline points=p_legendary fill="none" class="chart-line chart-line-legendary" stroke-width="2"/>
+                <polyline points=p_heroic fill="none" class="chart-line chart-line-heroic" stroke-width="2"/>
+                <polyline points=p_current fill="none" class="chart-line chart-line-current" stroke-width="2.5"/>
                 // Zone de survol + marqueurs du point survolé
                 {move || {
                     let Some(rank) = hover.get() else { return None };
@@ -354,7 +354,7 @@ fn EfficiencyChart(
                     };
                     Some(view! {
                         <g>
-                            <line x1=px y1={MARGIN_T} x2=px y2={CHART_H - MARGIN_B} stroke="#bbb" stroke-width="1" stroke-dasharray="4 3"/>
+                            <line x1=px y1={MARGIN_T} x2=px y2={CHART_H - MARGIN_B} class="chart-hover-line"/>
                             {marker(e.legendary_max, "#ed8b16")}
                             {marker(e.heroic_max, "#805ad5")}
                             {marker(e.current, "#2b6cb0")}
@@ -367,19 +367,19 @@ fn EfficiencyChart(
                 hover.get().map(|rank| {
                     let e = entries.get()[rank - 1];
                     view! {
-                        <div style="margin-top:0.5rem; font-size:0.85rem; background:#f7fafc; border:1px solid #e2e8f0; border-radius:6px; padding:0.4rem 0.7rem; display:inline-block;">
+                        <div class="tooltip">
                             <strong>"Rune n°" {rank}</strong>
-                            <span style="margin-left:1rem; color:#2b6cb0;">"Actuelle : " {efficiency_label(e.current)}</span>
+                            <span style="margin-left:1rem; color:var(--primary);">"Actuelle : " {efficiency_label(e.current)}</span>
                             <span style="margin-left:1rem; color:#805ad5;">"Max héroïque : " {efficiency_label(e.heroic_max)}</span>
                             <span style="margin-left:1rem; color:#ed8b16;">"Max légendaire : " {efficiency_label(e.legendary_max)}</span>
                         </div>
                     }.into_any()
                 })
             }}
-            <div style="display:flex; gap:1.5rem; margin-top:0.5rem; font-size:0.85rem; flex-wrap:wrap;">
-                <span><span style="display:inline-block; width:14px; height:3px; background:#2b6cb0; vertical-align:middle; margin-right:0.4rem;"></span>"Efficience actuelle"</span>
-                <span><span style="display:inline-block; width:14px; height:3px; background:#805ad5; vertical-align:middle; margin-right:0.4rem;"></span>"Max héroïque"</span>
-                <span><span style="display:inline-block; width:14px; height:3px; background:#ed8b16; vertical-align:middle; margin-right:0.4rem;"></span>"Max légendaire"</span>
+            <div class="chart-legend">
+                <span><span class="chart-swatch chart-swatch-current"></span>"Efficience actuelle"</span>
+                <span><span class="chart-swatch chart-swatch-heroic"></span>"Max héroïque"</span>
+                <span><span class="chart-swatch chart-swatch-legendary"></span>"Max légendaire"</span>
             </div>
         </div>
     }
@@ -396,7 +396,7 @@ fn filter_bar_view(
     main_stat: Option<RwSignal<u8>>,
 ) -> impl IntoView {
     view! {
-        <div style="display:flex; gap:1rem; flex-wrap:wrap; margin-bottom:1rem; align-items:end;">
+        <div class="filter-bar">
             <label>"Slot "
                 <select on:change=move |ev| { slot.set(event_target_value(&ev).parse().unwrap_or(0)); }>
                     <option value="0">"Tous"</option>
@@ -441,7 +441,7 @@ fn filter_bar_view(
                     </select>
                 </label>
             })}
-            <label>
+            <label class="inline">
                 <input type="checkbox" on:change=move |ev| {
                     only_free.set(event_target_checked(&ev));
                 }/>
@@ -459,11 +459,11 @@ fn filter_bar_view(
                         };
                         t.set(sel);
                     }>
-                        {TopN::all().iter().enumerate().map(|(i, tn)| {
-                            let selected = move || t.get() == *tn;
-                            view! { <option value=i.to_string() selected=selected>{tn.label()}</option> }
-                        }).collect_view()}
-                    </select>
+                    {TopN::all().iter().enumerate().map(|(i, tn)| {
+                        let selected = move || t.get() == *tn;
+                        view! { <option value=i.to_string() selected=selected>{tn.label()}</option> }
+                    }).collect_view()}
+                </select>
                 </label>
             })}
         </div>
@@ -534,31 +534,27 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                     let total = b.runes.len();
                     view! {
                         <div>
-                            <p style="color:#666">{runes.len()} " / " {total} " runes"</p>
+                            <p class="muted">{runes.len()} " / " {total} " runes"</p>
                             {grind_legend()}
-                            <p style="color:#666; font-size:0.8rem;">
+                            <p class="muted" style="font-size:0.8rem;">
                             "* Max héroïque/légendaire = meules seules. Max légendaire + gemmes = meules légendaires + gemme au maximum sur les lignes gemmées.\n"
                             "Cliquez sur une colonne d’efficience pour trier (▲ croissant, ▼ décroissant)."
                         </p>
-                            <table style="border-collapse:collapse; width:100%; font-size:0.85rem;">
+                            <table class="table">
                                 <thead>
-                                    <tr style="text-align:left; border-bottom:2px solid #ccc;">
+                                    <tr class="text-align-left border-bottom-2">
                                         <th>"Type"</th><th>"Slot"</th><th>"Set"</th><th>"★/niv."</th>
                                         <th>"Principale"</th><th>"Innate"</th><th>"Sous-stats"</th>
-                                        <th style="cursor:pointer; user-select:none; white-space:nowrap;"
-                                            on:click=move |_| toggle_sort(SortColumn::Efficiency)>
+                                        <th class="cursor" on:click=move |_| toggle_sort(SortColumn::Efficiency)>
                                             "Eff." {sort_arrow(SortColumn::Efficiency)}
                                         </th>
-                                        <th style="cursor:pointer; user-select:none; white-space:nowrap;"
-                                            on:click=move |_| toggle_sort(SortColumn::HeroicMax)>
+                                        <th class="cursor" on:click=move |_| toggle_sort(SortColumn::HeroicMax)>
                                             "Max héroïque*" {sort_arrow(SortColumn::HeroicMax)}
                                         </th>
-                                        <th style="cursor:pointer; user-select:none; white-space:nowrap;"
-                                            on:click=move |_| toggle_sort(SortColumn::LegendaryMax)>
+                                        <th class="cursor" on:click=move |_| toggle_sort(SortColumn::LegendaryMax)>
                                             "Max légendaire*" {sort_arrow(SortColumn::LegendaryMax)}
                                         </th>
-                                        <th style="cursor:pointer; user-select:none; white-space:nowrap;"
-                                            on:click=move |_| toggle_sort(SortColumn::LegendaryMaxWithGems)>
+                                        <th class="cursor" on:click=move |_| toggle_sort(SortColumn::LegendaryMaxWithGems)>
                                             "Max lég. + gemmes*" {sort_arrow(SortColumn::LegendaryMaxWithGems)}
                                         </th>
                                         <th>"Équipée sur"</th>
@@ -570,15 +566,8 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                     key=|r| r.id
                                     children=move |r| {
                                     let owner = r.equipped_on.and_then(|uid| b.monster(uid)).map(|m| monster_name(m)).unwrap_or_else(|| "—".into());
-                                    // Indicateur de gemme par sous-stat (best_sub_to_gem désactivé) :
-                                    // - ligne gemmée (innate == 1) au max atteignable → ⟲ ;
-                                    // - ligne gemmée mais encore améliorable avec une gemme
-                                    //   légendaire → ⟲ +x (gain en stat restant) ;
-                                    // - ligne non gemmée → aucun marqueur.
                                     let subs: Vec<AnyView> = r.subs.iter().enumerate().map(|(i, s)| {
                                         let marker = if s.is_gemmed() {
-                                            // Ligne gemmée : ⟲ si déjà à la valeur max atteignable
-                                            // (gemme légendaire), sinon ⟲ +gain en stat restant.
                                             match gem_stat_gain(&r, i) {
                                                 Some(g) if g > 0 => GemMarker::Upgrade(g),
                                                 _ => GemMarker::Applied,
@@ -591,7 +580,7 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                     let innate = if r.innate.typ == 0 { "—".to_string() } else { effect_label(r.innate.typ, r.innate.value) };
                                     let efficiency = compute_rune_efficiency(&r);
                                     view! {
-                                        <tr style="border-bottom:1px solid #eee;">
+                                        <tr class="border-bottom">
                                             <td>{if r.ancient { "Antique" } else { "Normal" }}</td>
                                             <td>{r.slot}</td>
                                             <td>{set_label(r.set)}</td>
@@ -599,16 +588,16 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                                             <td>{effect_label(r.main.typ, r.main.value)}</td>
                                             <td>{innate}</td>
                                             <td>
-                                                    {subs.into_iter().map(|s| view! { <div style="white-space:nowrap;">{s}</div> }).collect_view()}
+                                                    {subs.into_iter().map(|s| view! { <div class="nowrap">{s}</div> }).collect_view()}
                                                 </td>
                                                 <td>{efficiency_label(efficiency.current)}</td>
                                                 <td>{efficiency_label(efficiency.heroic_max)}</td>
                                                 <td>{efficiency_label(efficiency.legendary_max)}</td>
                                                 <td>{efficiency_label(efficiency.legendary_max_with_gems)}</td>
                                                 <td>{owner}</td>
-                                            </tr>
-                                        }
+                                        </tr>
                                     }
+                                }
                                 />
                                 </tbody>
                             </table>
@@ -642,8 +631,8 @@ pub fn RunesScreen(state: AppState) -> impl IntoView {
                     let total = b.runes.len();
                     view! {
                         <div>
-                            <p style="color:#666">{entries.len()} " / " {total} " runes analysées (" {top.label()} ")"</p>
-                            <p style="color:#666; font-size:0.8rem;">
+                            <p class="muted">{entries.len()} " / " {total} " runes analysées (" {top.label()} ")"</p>
+                            <p class="muted" style="font-size:0.8rem;">
                                 "Courbes triées par efficience décroissante. Survolez le graphique pour voir le point exact."
                             </p>
                             <EfficiencyChart entries=entries/>

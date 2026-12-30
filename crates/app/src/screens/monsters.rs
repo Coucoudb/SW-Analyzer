@@ -16,7 +16,7 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
     view! {
         <section>
             <h2>"Box — monstres"</h2>
-            <div style="display:flex; gap:1rem; flex-wrap:wrap; margin-bottom:1rem; align-items:end;">
+            <div class="filter-bar">
                 <label>"Élément "
                     <select on:change=move |ev| {
                         let v = event_target_value(&ev);
@@ -63,8 +63,8 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
                 monsters.sort_by_key(|m| m.master_id);
                 let total = b.monsters.len();
                 view! {
-                    <p style="color:#666">{monsters.len()} " / " {total} " monstres"</p>
-                    <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:0.75rem;">
+                    <p class="muted">{monsters.len()} " / " {total} " monstres"</p>
+                    <div class="grid monsters">
                         <For
                             each=move || monsters.clone()
                             key=|m| m.unit_id
@@ -81,30 +81,30 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
                                 };
                                 let runes: Vec<&model::Rune> = b.runes.iter().filter(|r| r.equipped_on == Some(m.unit_id)).collect();
                                 view! {
-                                    <div style="border:1px solid #ddd; border-radius:8px; padding:0.75rem;">
-                                        <div style="display:flex; gap:0.6rem; align-items:center;">
+                                    <div class="monster-card">
+                                        <div class="card-header">
                                             {move || img_url.as_ref().map(|u| view! {
                                                 <img src=u.clone()
                                                      alt=img_alt.clone()
-                                                     style="width:56px; height:56px; object-fit:contain; image-rendering:auto; flex-shrink:0;"/>
+                                                     class="monster-img"/>
                                             })}
                                             <div style="display:flex; flex-direction:column;">
-                                                <div style="display:flex; justify-content:space-between; gap:0.5rem;">
-                                                    <strong>{name}</strong>
-                                                    <span style=move || format!("color:{}; font-weight:bold", element_color(el))>{element_label(el)}</span>
+                                                <div class="name-row">
+                                                    <strong class="name">{name}</strong>
+                                                    <span class=move || format!("element element-{}", u8::from(el))>{element_label(el)}</span>
                                                 </div>
-                                        <div style="color:#666; font-size:0.85rem;">
+                                        <div class="stars">
                                             {stars_txt} " — niv. " {m.level} " — #" {m.master_id}
                                         </div>
-                                        <div style="font-size:0.85rem; margin-top:0.25rem;">
+                                        <div class="stats">
                                             "PV " {m.hp} " · ATQ " {m.atk} " · DÉF " {m.def} " · VIT " {m.spd}<br/>
                                             "TC " {m.crit_rate} "% · DC " {m.crit_dmg} "% · RÉS " {m.resist} "% · PRÉ " {m.accuracy} "%"
                                         </div>
-                                        <div style="font-size:0.8rem; color:#555; margin-top:0.25rem;">
+                                        <div class="counts">
                                             {runes.len()} " runes équipées, " {m.artifact_ids.len()} " artefacts, " {m.relic_ids.len()} " relique(s)"
                                         </div>
+                                            </div>
                                         </div>
-                                    </div>
                                     </div>
                                 }
                             }

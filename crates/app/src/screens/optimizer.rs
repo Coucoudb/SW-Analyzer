@@ -144,29 +144,28 @@ fn pct_suffix(typ: u8) -> &'static str {
 
 fn stat_row(label: &str, base: i32, final_: i32) -> impl IntoView {
     let delta = final_ - base;
-    let color = if delta >= 0 { "#080" } else { "#b00" };
     let sign = if delta >= 0 { "+" } else { "" };
     let delta_txt = format!("{sign}{delta}");
-    let style = format!("padding:2px 8px; text-align:right; color:{color};");
+    let delta_class = if delta >= 0 { "delta-positive" } else { "delta-negative" };
     view! {
         <tr>
-            <td style="padding:2px 8px;">{label}</td>
-            <td style="padding:2px 8px; text-align:right;">{base}</td>
-            <td style="padding:2px 8px; text-align:right; font-weight:bold;">{final_}</td>
-            <td style=style>{delta_txt}</td>
+            <td class="stat-cell">{label}</td>
+            <td class="stat-cell value">{base}</td>
+            <td class="stat-cell value">{final_}</td>
+            <td class=delta_class>{delta_txt}</td>
         </tr>
     }
 }
 
 fn stats_table(base: mechanics::Stats, final_: mechanics::Stats) -> impl IntoView {
     view! {
-        <table style="border-collapse:collapse; font-size:0.85rem;">
+        <table class="table compact">
             <thead>
-                <tr style="border-bottom:2px solid #ccc; text-align:left;">
-                    <th style="padding:2px 8px;">"Stat"</th>
-                    <th style="padding:2px 8px; text-align:right;">"Base"</th>
-                    <th style="padding:2px 8px; text-align:right;">"Final"</th>
-                    <th style="padding:2px 8px; text-align:right;">"+Runes"</th>
+                <tr class="border-bottom-2">
+                    <th class="stat-cell">"Stat"</th>
+                    <th class="stat-cell value">"Base"</th>
+                    <th class="stat-cell value">"Final"</th>
+                    <th class="stat-cell value">"+Runes"</th>
                 </tr>
             </thead>
             <tbody>
@@ -186,9 +185,9 @@ fn stats_table(base: mechanics::Stats, final_: mechanics::Stats) -> impl IntoVie
 /// A small numeric input bound to a signal, used for the min-stats form.
 fn min_field(label: &'static str, sig: RwSignal<i32>) -> impl IntoView {
     view! {
-        <label style="font-size:0.85rem; display:block;">
+        <label class="form-label">
             {label}
-            <input type="number" style="width:100%; box-sizing:border-box; margin-top:0.15rem;"
+            <input type="number"
                 prop:value=move || sig.get().to_string()
                 on:input=move |ev| {
                     sig.set(event_target_value(&ev).parse().unwrap_or(0));
@@ -215,13 +214,13 @@ fn TeamBar(state: AppState, open_picker: RwSignal<bool>) -> impl IntoView {
                 let name = bx.get()
                     .and_then(|b| b.monster(m.unit_id).map(|mm| monster_name(mm)))
                     .unwrap_or_else(|| format!("#{}", m.master_id));
-                let st = if is_active { "border:2px solid #2b6cb0; background:#e8f0fe;" } else { "border:1px solid #ccc; background:#fff;" };
+                let st = if is_active { "team-chip active" } else { "team-chip" };
                 let locked_badge = if m.locked_build.is_some() { " 🔒" } else { "" };
                 let label = format!("{}{}", name, locked_badge);
                 let opt2 = opt.clone();
                 view! {
                     <button
-                        style=format!("{st} border-radius:6px; padding:0.3rem 0.7rem; cursor:pointer;")
+                        class={st}
                         on:click=move |_| opt2.select_member(i)
                     >
                         {label}
@@ -232,7 +231,7 @@ fn TeamBar(state: AppState, open_picker: RwSignal<bool>) -> impl IntoView {
                 let opt2 = opt.clone();
                 view! {
                     <button
-                        style="border:none; background:none; color:#b00; cursor:pointer; font-size:0.8rem;"
+                        class="team-chip remove"
                         title="Retirer de la team"
                         on:click=move |_| opt2.remove_member(i)
                     >"✕"</button>
@@ -241,15 +240,15 @@ fn TeamBar(state: AppState, open_picker: RwSignal<bool>) -> impl IntoView {
             let can_add = team.len() < 4;
             let op = open_picker;
             view! {
-                <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center; margin-bottom:1rem;">
+                <div class="team-bar">
                     <strong>"Team (" {team.len()} "/4) :"</strong>
                     {buttons}
                     <button
-                        style="border:1px dashed #2b6cb0; color:#2b6cb0; background:#fff; border-radius:6px; padding:0.3rem 0.7rem; cursor:pointer;"
+                        class="btn btn-outline add-member"
                         disabled=!can_add
                         on:click=move |_| op.set(true)
                     >"+ Ajouter un champion"</button>
-                    <span style="color:#666; font-size:0.85rem;">
+                    <span class="muted">
                         {locked.len()} " runes lockées"
                     </span>
                     {remove_buttons}
@@ -294,32 +293,32 @@ fn MonsterPicker(state: AppState, open: RwSignal<bool>) -> impl IntoView {
                 let opt2 = opt.clone();
                 let op = open;
                 view! {
-                    <button
-                        style="text-align:left; border:1px solid #ddd; border-radius:6px; padding:0.4rem; background:#fff; cursor:pointer;"
-                        on:click=move |_| {
-                            opt2.add_member(uid, mid);
-                            op.set(false);
-                        }
-                    >
-                        <strong>{name}</strong><br/>
-                        <span style=format!("font-size:0.8rem; color:{}", element_color(el))>{element_label(el)}</span>
-                        <span style="font-size:0.8rem; color:#666;"> {stars} "★ niv. " {level}</span>
-                    </button>
+                        <button
+                            class="picker-card"
+                            on:click=move |_| {
+                                opt2.add_member(uid, mid);
+                                op.set(false);
+                            }
+                        >
+                            <strong>{name}</strong><br/>
+                            <span class=move || format!("element element-{}", u8::from(el))>{element_label(el)}</span>
+                            <span class="muted"> {stars} "★ niv. " {level}</span>
+                        </button>
                 }
             }).collect();
             view! {
-                <div style="position:fixed; inset:0; background:rgba(0,0,0,0.4); display:flex; align-items:center; justify-content:center; z-index:10;"
+                <div class="modal-overlay"
                     on:click=move |_| open.set(false)>
-                    <div style="background:#fff; border-radius:8px; padding:1rem; max-width:40rem; width:90%; max-height:80vh; overflow:auto;"
+                    <div class="modal"
                         on:click=|ev| ev.stop_propagation()>
                         <h3 style="margin-top:0;">"Choisir un champion"</h3>
                         <input
                             type="text"
                             placeholder="Filtrer par nom ou id..."
-                            style="width:100%; padding:0.4rem; margin-bottom:0.5rem; box-sizing:border-box;"
+                            class="form-input"
                             on:input=move |ev| filter.set(event_target_value(&ev))
                         />
-                        <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:0.4rem;">
+                        <div class="picker-grid">
                             {cards}
                         </div>
                     </div>
@@ -359,7 +358,7 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
             let active = opt.active.get();
             if team.is_empty() {
                 return view! {
-                    <p style="color:#666;">"Ajoutez un champion à la team pour commencer l'optimisation."</p>
+                    <p class="muted">"Ajoutez un champion à la team pour commencer l'optimisation."</p>
                 }.into_any();
             }
             let Some(member) = team.get(active).cloned() else {
@@ -439,11 +438,11 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
             view! {
                 <div>
                     // ----- Monster header + base stats -----
-                    <div style="border:1px solid #ddd; border-radius:8px; padding:1rem; margin-bottom:1rem;">
+                    <div class="card">
                         <h3 style="margin-top:0;">
                             {name}
-                            <span style=format!("margin-left:0.5rem; color:{}; font-size:0.9rem;", elc)>{ell}</span>
-                            <span style="font-size:0.85rem; color:#666;">
+                            <span class=move || format!("element element-{}", u8::from(el)) style="margin-left:0.5rem; font-size:0.9rem;">{ell}</span>
+                            <span class="muted" style="font-size:0.85rem;">
                                 " — " {m.stars} "★ niv. " {m.level} " — master #" {m.master_id}
                             </span>
                             {if locked { " 🔒 (build locké)" } else { "" }}
@@ -461,7 +460,7 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
                                         {skill_opts}
                                     </select>
                                 </label>
-                                <p style="font-size:0.85rem; color:#666;">
+                                <p class="muted" style="font-size:0.85rem;">
                                     "Multiplicateur utilisé : " <code>{format!("{mult:.2}")}</code> " * ATQ"
                                 </p>
                             </div>
@@ -469,18 +468,18 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
                     </div>
 
                     // ----- Constraints form -----
-                    <div style="border:1px solid #ddd; border-radius:8px; padding:1rem; margin-bottom:1rem;">
+                    <div class="card">
                         <h3 style="margin-top:0;">"Contraintes"</h3>
                         <div style="margin-bottom:0.75rem;">
                             <strong>"Sets de runes requis (SET1 → SET3) :"</strong>
                             <div style="display:flex; flex-wrap:wrap; gap:1rem; margin-top:0.3rem;">
                                 {set_dropdowns}
                             </div>
-                            <p style="font-size:0.8rem; color:#666;">
+                            <p class="muted" style="font-size:0.8rem;">
                                 "SET1 4-pièces réserve 4 emplacements ; les SET suivants ne proposent alors que des sets 2-pièces. Laisser vide = aucun set imposé, l'optimiseur complète librement pour maximiser les stats."
                             </p>
                         </div>
-                        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:0.5rem; margin-bottom:0.75rem;">
+                        <div class="grid">
                             {min_field("PV min", min_hp)}
                             {min_field("ATQ min", min_atk)}
                             {min_field("DÉF min", min_def)}
@@ -490,9 +489,9 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
                             {min_field("PRÉ min %", min_acc)}
                             {min_field("RÉS min %", min_res)}
                         </div>
-                        <div style="display:flex; gap:1rem; flex-wrap:wrap; align-items:end;">
+                        <div class="filter-bar">
                             <label>"Top N "
-                                <input type="number" min="1" max="500" style="width:5rem;"
+                                <input type="number" min="1" max="500"
                                     prop:value=move || top_n.get()
                                     on:input=move |ev| top_n.set(event_target_value(&ev)) />
                             </label>
@@ -509,7 +508,7 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
                                 </select>
                             </label>
                             <button
-                                style="background:#2b6cb0; color:#fff; border:none; border-radius:6px; padding:0.45rem 1rem; cursor:pointer;"
+                                class="btn btn-primary"
                                 disabled=move || matches!(
                                     opt.status.get(),
                                     OptimizationStatus::Starting | OptimizationStatus::Running
@@ -600,7 +599,7 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
                                 }}
                             </button>
                             <button
-                                style="background:#c53030; color:#fff; border:none; border-radius:6px; padding:0.45rem 1rem; cursor:pointer;"
+                                class="btn btn-danger"
                                 disabled=move || !matches!(
                                     opt.status.get(),
                                     OptimizationStatus::Starting | OptimizationStatus::Running
@@ -609,28 +608,28 @@ fn ActiveMemberPanel(state: AppState) -> impl IntoView {
                             >"Annuler"</button>
                         </div>
                         {move || opt.error.get().map(|e| view! {
-                            <p style="color:#b00; background:#fee; padding:0.4rem 0.8rem; border-radius:6px; margin-top:0.5rem;">{e}</p>
+                            <p class="error-msg">{e}</p>
                         })}
                         {move || {
                             let status = opt.status.get();
                             let ms = opt.elapsed_ms.get();
                             if !opt.worker_ready.get() {
                                 view! {
-                                    <p style="margin-top:0.5rem; font-size:0.85rem; color:#2b6cb0;">
+                                    <p class="muted" style="font-size:0.85rem;">
                                         "Initialisation du moteur…"
                                     </p>
                                 }.into_any()
                             } else if matches!(status, OptimizationStatus::Starting | OptimizationStatus::Running) {
                                 view! {
-                                    <div style="margin-top:0.5rem; font-size:0.85rem; color:#2b6cb0;">
-                                        <span style="display:inline-block; width:1rem; height:1rem; border:2px solid #2b6cb0; border-top-color:transparent; border-radius:50%; animation:spin 1s linear infinite; vertical-align:middle;"></span>
+                                    <div class="muted" style="font-size:0.85rem; margin-top:0.5rem;">
+                                        <span class="spinner"></span>
                                         " Calcul dans un worker en arrière-plan — l'interface reste réactive…"
                                         <style>"@keyframes spin { to { transform: rotate(360deg); } }"</style>
                                     </div>
                                 }.into_any()
                             } else if status == OptimizationStatus::Succeeded && ms > 0.0 {
                                 view! {
-                                    <p style="margin-top:0.5rem; font-size:0.8rem; color:#666;">
+                                    <p class="muted" style="font-size:0.8rem; margin-top:0.5rem;">
                                         "Dernier calcul : " {format!("{:.0} ms", ms)} " (dans un worker)"
                                     </p>
                                 }.into_any()
@@ -668,7 +667,7 @@ fn ResultsPanel(opt: OptimizerState, base: mechanics::Stats, monster: Monster) -
                 let ok = b.satisfies_min;
                 let _ids = b.rune_ids;
                 view! {
-                    <tr style="cursor:pointer; border-bottom:1px solid #eee;"
+                    <tr class="result-row cursor"
                         on:click=move |_| opt2.selected.set(Some(pos))>
                         <td>{pos + 1}</td>
                         <td>{format!("{sv:.0}")}</td>
@@ -680,7 +679,7 @@ fn ResultsPanel(opt: OptimizerState, base: mechanics::Stats, monster: Monster) -
                         <td>{s.crit_dmg}"%"</td>
                         <td>{s.accuracy}"%"</td>
                         <td>{s.resist}"%"</td>
-                        <td>{if ok { "✓" } else { "✗" }}</td>
+                        <td class=if ok { "delta-positive" } else { "delta-negative" }>{if ok { "✓" } else { "✗" }}</td>
                     </tr>
                 }
             }).collect();
@@ -703,13 +702,13 @@ fn ResultsPanel(opt: OptimizerState, base: mechanics::Stats, monster: Monster) -
                                 "—".to_string()
                             };
                             view! {
-                                <tr style="border-bottom:1px solid #eee;">
+                                <tr class="border-bottom">
                                     <td>{r.slot}</td>
                                     <td>{set_label(r.set)}</td>
                                     <td>{r.stars}"★+"{r.level}</td>
                                     <td>{main}</td>
                                     <td>{innate}</td>
-                                    <td>{subs.into_iter().map(|s| view! { <span style="margin-right:0.4rem; white-space:nowrap;">{s}</span> }).collect_view()}</td>
+                                    <td>{subs.into_iter().map(|s| view! { <span class="sub-effect-item">{s}</span> }).collect_view()}</td>
                                 </tr>
                             }
                         }).collect();
@@ -718,28 +717,29 @@ fn ResultsPanel(opt: OptimizerState, base: mechanics::Stats, monster: Monster) -
                             .collect::<Vec<_>>()
                             .join(", ");
                         let opt2 = opt.clone();
-                        view! {
-                            <div style="flex:1 1 320px; min-width:280px; border:1px solid #ddd; border-radius:8px; padding:0.75rem;">
-                                <h3 style="margin-top:0;">"Détail du build"</h3>
-                                {stats_table(base, b_stats)}
-                                <h4>"Sets actifs"</h4>
-                                <p style="font-size:0.85rem;">{sets_str}</p>
-                                <h4>"Runes (par slot)"</h4>
-                                <table style="border-collapse:collapse; width:100%; font-size:0.8rem;">
-                                    <thead>
-                                        <tr style="text-align:left; border-bottom:1px solid #ccc;">
-                                            <th>"Slot"</th><th>"Set"</th><th>"★/niv"</th><th>"Principale"</th><th>"Innate"</th><th>"Sous-stats"</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>{rune_rows}</tbody>
-                                </table>
-                                <button
-                                    style="margin-top:0.75rem; background:#2f855a; color:#fff; border:none; border-radius:6px; padding:0.5rem 1rem; cursor:pointer;"
-                                    on:click=move |_| { opt2.lock_and_next(); }
-                                >
-                                    "🔒 Locker ces runes et passer au suivant"
-                                </button>
-                            </div>
+                            view! {
+                                <div class="detail-panel">
+                                    <h3 style="margin-top:0;">"Détail du build"</h3>
+                                    {stats_table(base, b_stats)}
+                                    <h4>"Sets actifs"</h4>
+                                    <p class="muted" style="font-size:0.85rem;">{sets_str}</p>
+                                    <h4>"Runes (par slot)"</h4>
+                                    <table class="table">
+                                        <thead>
+                                            <tr class="text-align-left border-bottom">
+                                                <th>"Slot"</th><th>"Set"</th><th>"★/niv"</th><th>"Principale"</th><th>"Innate"</th><th>"Sous-stats"</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>{rune_rows}</tbody>
+                                    </table>
+                                    <button
+                                        class="btn btn-primary"
+                                        style="margin-top:0.75rem;"
+                                        on:click=move |_| { opt2.lock_and_next(); }
+                                    >
+                                        "🔒 Locker ces runes et passer au suivant"
+                                    </button>
+                                </div>
                         }.into_any()
                     }
                     None => view! { <span/> }.into_any(),
@@ -747,25 +747,27 @@ fn ResultsPanel(opt: OptimizerState, base: mechanics::Stats, monster: Monster) -
             };
 
             view! {
-                <div style="display:flex; gap:1rem; flex-wrap:wrap;">
-                    <div style="flex:1 1 320px; min-width:280px;">
+                <div class="results-grid">
+                    <div class="results-panel">
                         <h3 style="margin-top:0;">"Résultats (" {results.len()} ") — tri : " {sort.label()}</h3>
-                        <table style="border-collapse:collapse; width:100%; font-size:0.8rem;">
+                        <table class="table">
                             <thead>
-                                <tr style="text-align:left; border-bottom:2px solid #ccc;">
+                                <tr class="text-align-left border-bottom-2">
                                     <th>"#"</th><th>"Score"</th><th>"PV"</th><th>"ATQ"</th><th>"DÉF"</th>
                                     <th>"VIT"</th><th>"TCC"</th><th>"DCC"</th><th>"PRÉ"</th><th>"RÉS"</th><th>"OK"</th>
                                 </tr>
                             </thead>
                             <tbody>{rows}</tbody>
                         </table>
-                        <div style="display:flex; align-items:center; gap:0.75rem; margin-top:0.5rem;">
+                        <div class="pagination">
                             <button
+                                class="btn"
                                 disabled=move || opt.results_page.get() == 0
                                 on:click=move |_| opt.results_page.update(|p| *p = p.saturating_sub(1))
                             >"Précédent"</button>
                             <span>"Page " {page + 1} " / " {page_count}</span>
                             <button
+                                class="btn"
                                 disabled=move || opt.results_page.get() + 1 >= page_count
                                 on:click=move |_| opt.results_page.update(|p| *p = (*p + 1).min(page_count.saturating_sub(1)))
                             >"Suivant"</button>
