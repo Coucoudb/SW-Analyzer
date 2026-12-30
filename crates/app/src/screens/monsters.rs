@@ -51,14 +51,14 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
                 // Star filter compares against the STATIC `base_stars` from the
                 // bestiary entry — NOT the current `m.stars`, which may be higher
                 // after evolution / awakening / upgrade during gameplay.
-                let mut monster_counts: std::collections::HashMap<u64, (Monster, usize)> =
+                let mut monster_counts: std::collections::HashMap<u32, (Monster, usize)> =
                     std::collections::HashMap::new();
                 for m in b.monsters.iter() {
                     let base = data::bestiary_entry(m.master_id)
                         .map(|e| e.base_stars)
                         .unwrap_or(0);
                     if (fe == 0 || u8::from(m.element) == fe) && (fs == 0 || base == fs) {
-                        let entry = monster_counts.entry(m.unit_id).or_insert((m.clone(), 0));
+                        let entry = monster_counts.entry(m.master_id).or_insert((m.clone(), 0));
                         entry.1 += 1;
                     }
                 }
@@ -72,7 +72,7 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
                     <div class="grid monsters">
                         <For
                             each=move || monsters.clone()
-                            key=|(m, _)| m.unit_id
+                            key=|(m, _)| m.master_id
                             children=move |(m, count)| {
                                 let name = monster_name(&m);
                                 let el = m.element;
