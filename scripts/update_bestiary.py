@@ -168,10 +168,15 @@ def build_monsters(raw_monsters: list[dict]) -> dict:
 
 
 def build_skills(raw_skills: list[dict]) -> dict:
-    """Transforme la liste API skills en dict keyed by com2us_id."""
+    """Transforme la liste API skills en dict keyed by l'id interne SWFarm.
+
+    Les tableaux `skills` des monstres référencent cet id interne (et non le
+    `com2us_id`), donc la clé doit être `id` pour que `Bestiary::skill()`
+        puisse résoudre chaque compétence.
+    """
     skills: dict[str, dict] = {}
     for s in raw_skills:
-        sid = s.get("com2us_id") or s.get("id")
+        sid = s.get("id")
         if sid is None:
             continue
         entry = {

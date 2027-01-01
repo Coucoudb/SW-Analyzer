@@ -106,14 +106,17 @@ def api_get_all(url: str) -> list[dict]:
 
 
 def build_skills(raw_skills: list[dict]) -> dict:
-    """Transforme la liste API skills en dict keyed by com2us_id.
+    """Transforme la liste API skills en dict keyed par l'id interne SWFarm.
+
+    Les tableaux `skills` des monstres (dans bestiary.json) référencent cet
+    id interne, et non le `com2us_id`.
 
     Les champs `description`, `levelup` et `effects` sont laissés vides
     (à compléter manuellement dans le fichier généré).
     """
     skills: dict[str, dict] = {}
     for s in raw_skills:
-        sid = s.get("com2us_id") or s.get("id")
+        sid = s.get("id")
         if sid is None:
             continue
         multiplier = s.get("multiplier_formula") or None
