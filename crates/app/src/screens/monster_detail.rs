@@ -130,29 +130,73 @@ pub fn MonsterDetailScreen(state: AppState, master_id: u32) -> impl IntoView {
                         view! {
                             <div class="card">
                                 <h3>"Compétences (bestiary)"</h3>
-                                <ul>
+                                <div class="skill-list">
                                     {skills.iter().map(|s| {
                                         let slot_label = skill_slot_label(s.slot, s.passive);
                                         let cooldown = s
                                             .cooltime
                                             .map(|c| format!(" (recharge {c})"))
                                             .unwrap_or_default();
-                                        let max_lvl = format!("niveau max {}", s.max_level);
                                         let multiplier = s.multiplier.as_deref().unwrap_or("");
                                         view! {
-                                            <li>
-                                                <strong>{slot_label} " — " {s.name.clone()}</strong>
-                                                <span>{cooldown}</span>
-                                                <span>" · " {max_lvl}</span>
-                                                {if !multiplier.is_empty() {
-                                                    view! { <br/> <span class="muted">{multiplier}</span> }.into_any()
+                                            <div class="skill-card">
+                                                <div class="skill-header">
+                                                    <strong>{slot_label} " — " {s.name.clone()}</strong>
+                                                    {if !cooldown.is_empty() {
+                                                        view! { <span class="muted">{cooldown}</span> }.into_any()
+                                                    } else {
+                                                        view! {}.into_any()
+                                                    }}
+                                                </div>
+                                                {if !s.description.is_empty() {
+                                                    view! {
+                                                        <p class="skill-desc">{s.description.clone()}</p>
+                                                    }.into_any()
                                                 } else {
                                                     view! {}.into_any()
                                                 }}
-                                            </li>
+                                                {if !s.levelup.is_empty() {
+                                                    view! {
+                                                        <div class="skill-section">
+                                                            <span class="skill-section-title">"Level-up Progress"</span>
+                                                            <ul class="skill-levelup">
+                                                                {s.levelup.iter().map(|bonus| {
+                                                                    view! { <li>{bonus.clone()}</li> }
+                                                                }).collect_view()}
+                                                            </ul>
+                                                        </div>
+                                                    }.into_any()
+                                                } else {
+                                                    view! {}.into_any()
+                                                }}
+                                                {if !s.effects.is_empty() {
+                                                    view! {
+                                                        <div class="skill-section">
+                                                            <span class="skill-section-title">"Skill effects"</span>
+                                                            <ul class="skill-effects">
+                                                                {s.effects.iter().map(|eff| {
+                                                                    view! { <li>{eff.clone()}</li> }
+                                                                }).collect_view()}
+                                                            </ul>
+                                                        </div>
+                                                    }.into_any()
+                                                } else {
+                                                    view! {}.into_any()
+                                                }}
+                                                {if !multiplier.is_empty() {
+                                                    view! {
+                                                        <div class="skill-formula">
+                                                            <span class="skill-section-title">"Multiplier Formula"</span>
+                                                            <code>{multiplier}</code>
+                                                        </div>
+                                                    }.into_any()
+                                                } else {
+                                                    view! {}.into_any()
+                                                }}
+                                            </div>
                                         }
                                     }).collect_view()}
-                                </ul>
+                                </div>
                             </div>
                         }.into_any()
                     } else {

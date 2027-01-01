@@ -75,10 +75,14 @@ struct MonsterEntry {
     leader_skill: Option<LeaderSkillEntry>,
 }
 
+/// Une entrée de skill depuis skill.json.
 #[derive(Debug, Deserialize)]
 struct SkillEntry {
     #[allow(dead_code)]
     name: String,
+    /// Description lisible de la compétence (ex: "Bites your enemy...").
+    #[serde(default)]
+    description: String,
     /// -1 for passives / unused skills; stored as-is.
     slot: i32,
     passive: bool,
@@ -91,6 +95,12 @@ struct SkillEntry {
     multiplier_raw: Option<serde_json::Value>,
     #[serde(default)]
     scales_with: Vec<String>,
+    /// Progression des bonus par niveau (ex: ["Damage +5%", "Damage +15%"]).
+    #[serde(default)]
+    levelup: Vec<String>,
+    /// Effets de la compétence (ex: ["Self-Heal", "Multiplier Formula"]).
+    #[serde(default)]
+    effects: Vec<String>,
 }
 
 /// Wrapper for skill.json: a map of skill id -> skill entry.
@@ -152,6 +162,8 @@ pub struct BestiarySkill {
     pub skill_id: u32,
     /// Human-readable skill name (from skill.json).
     pub name: String,
+    /// Description lisible de la compétence (ex: "Bites your enemy...").
+    pub description: String,
     /// -1 for passives / unused skills.
     pub slot: i32,
     pub passive: bool,
@@ -162,6 +174,10 @@ pub struct BestiarySkill {
     /// Machine-readable multiplier tree, e.g. `[["ATK","*",3.8]]`.
     pub multiplier_raw: Option<serde_json::Value>,
     pub scales_with: Vec<String>,
+    /// Progression des bonus par niveau (ex: ["Damage +5%", "Damage +15%"]).
+    pub levelup: Vec<String>,
+    /// Effets de la compétence (ex: ["Self-Heal", "Multiplier Formula"]).
+    pub effects: Vec<String>,
 }
 
 /// The full embedded bestiary, parsed once (lazy) and shared.
@@ -254,9 +270,10 @@ impl Bestiary {
                 .skills
                 .into_iter()
                 .map(|(id, s)| {
-                    let name = skill_file
+                    let skill_info = skill_file
                         .skills
-                        .get(&id)
+                        .get(&id);
+                    let name = skill_info
                         .map(|e| e.name.clone())
                         .unwrap_or_else(|| format!("Compétence {}", id));
                     (
@@ -264,6 +281,7 @@ impl Bestiary {
                         BestiarySkill {
                             skill_id: id,
                             name,
+                            description: skill_info.map(|e| e.description.clone()).unwrap_or_default(),
                             slot: s.slot,
                             passive: s.passive,
                             cooltime: s.cooltime,
@@ -271,6 +289,8 @@ impl Bestiary {
                             multiplier: s.multiplier,
                             multiplier_raw: s.multiplier_raw,
                             scales_with: s.scales_with,
+                            levelup: skill_info.map(|e| e.levelup.clone()).unwrap_or_default(),
+                            effects: skill_info.map(|e| e.effects.clone()).unwrap_or_default(),
                         },
                     )
                 })

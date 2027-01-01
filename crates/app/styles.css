@@ -479,6 +479,87 @@ button.monster-card:focus-visible {
   outline-offset: 2px;
 }
 
+/* ---------- Skill detail (SWFarm style) ---------- */
+.skill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.skill-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem;
+  background: var(--surface);
+}
+
+.skill-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.skill-header strong {
+  font-size: 1.1rem;
+  color: var(--text);
+}
+
+.skill-desc {
+  font-style: italic;
+  color: var(--text-secondary);
+  margin: 0 0 0.5rem 0;
+  font-size: 0.9rem;
+}
+
+.skill-section {
+  margin-top: 0.5rem;
+}
+
+.skill-section-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.skill-levelup,
+.skill-effects {
+  margin: 0;
+  padding-left: 1rem;
+  list-style: disc;
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.skill-levelup li,
+.skill-effects li {
+  margin-bottom: 0.15rem;
+}
+
+.skill-formula {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.skill-formula .skill-section-title {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.skill-formula code {
+  background: var(--surface-hover);
+  padding: 0.15rem 0.4rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  color: var(--primary);
+}
+
 .monster-card .card-header {
   display: flex;
   gap: 0.6rem;
