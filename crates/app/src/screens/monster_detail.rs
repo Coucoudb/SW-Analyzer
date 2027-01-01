@@ -141,8 +141,9 @@ pub fn MonsterDetailScreen(state: AppState, master_id: u32) -> impl IntoView {
                                         let multiplier = s.multiplier.as_deref().unwrap_or("");
                                         view! {
                                             <li>
-                                                <strong>{slot_label} " — #" {s.skill_id}</strong>{cooldown}
-                                                " · " {max_lvl}
+                                                <strong>{slot_label} " — " {s.name.clone()}</strong>
+                                                <span>{cooldown}</span>
+                                                <span>" · " {max_lvl}</span>
                                                 {if !multiplier.is_empty() {
                                                     view! { <br/> <span class="muted">{multiplier}</span> }.into_any()
                                                 } else {

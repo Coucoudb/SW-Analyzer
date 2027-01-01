@@ -32,6 +32,8 @@ where
 
 /// Raw JSON embedded at compile time.
 const BESTIARY_JSON: &str = include_str!("../bestiary.json");
+/// Raw skill data (extracted from bestiary.json) with human-readable names.
+const SKILL_JSON: &str = include_str!("../skill.json");
 
 // ---------------------------------------------------------------------------
 // Deserialized shapes (mirrors of bestiary.json)
@@ -91,6 +93,12 @@ struct SkillEntry {
     scales_with: Vec<String>,
 }
 
+/// Wrapper for skill.json: a map of skill id -> skill entry.
+#[derive(Debug, Deserialize)]
+struct SkillFile {
+    skills: BTreeMap<u32, SkillEntry>,
+}
+
 #[derive(Debug, Deserialize)]
 struct LeaderSkillEntry {
     attribute: String,
@@ -142,6 +150,8 @@ pub struct LeaderSkill {
 #[derive(Debug, Clone)]
 pub struct BestiarySkill {
     pub skill_id: u32,
+    /// Human-readable skill name (from skill.json).
+    pub name: String,
     /// -1 for passives / unused skills.
     pub slot: i32,
     pub passive: bool,
@@ -238,14 +248,22 @@ impl Bestiary {
                     )
                 })
                 .collect();
+            let skill_file: SkillFile =
+                serde_json::from_str(SKILL_JSON).expect("embedded skill.json is valid");
             let skills = raw
                 .skills
                 .into_iter()
                 .map(|(id, s)| {
+                    let name = skill_file
+                        .skills
+                        .get(&id)
+                        .map(|e| e.name.clone())
+                        .unwrap_or_else(|| format!("Compétence {}", id));
                     (
                         id,
                         BestiarySkill {
                             skill_id: id,
+                            name,
                             slot: s.slot,
                             passive: s.passive,
                             cooltime: s.cooltime,
