@@ -105,14 +105,26 @@ def api_get_all(url: str) -> list[dict]:
     return results
 
 
+def _effect_names(raw_effects) -> list[str]:
+    """Extrait les noms des effets d'une compétence depuis la réponse API."""
+    names: list[str] = []
+    for eff in raw_effects or []:
+        if not isinstance(eff, dict):
+            continue
+        effect_obj = eff.get("effect")
+        if isinstance(effect_obj, dict) and effect_obj.get("name"):
+            names.append(effect_obj["name"])
+    return names
+
+
 def build_skills(raw_skills: list[dict]) -> dict:
     """Transforme la liste API skills en dict keyed par l'id interne SWFarm.
 
     Les tableaux `skills` des monstres (dans bestiary.json) référencent cet
     id interne, et non le `com2us_id`.
 
-    Les champs `description`, `levelup` et `effects` sont laissés vides
-    (à compléter manuellement dans le fichier généré).
+    Les champs `description`, `levelup` et `effects` sont remplis depuis
+    l'endpoint de liste de l'API SWFarm (qui les retourne déjà).
     """
     skills: dict[str, dict] = {}
     for s in raw_skills:
@@ -122,15 +134,15 @@ def build_skills(raw_skills: list[dict]) -> dict:
         multiplier = s.get("multiplier_formula") or None
         entry = {
             "name": s.get("name", ""),
-            "description": "",
+            "description": s.get("description", "") or "",
             "slot": s.get("slot", -1),
             "passive": bool(s.get("passive", False)),
             "cooltime": s.get("cooltime"),
             "max_level": s.get("max_level", 0),
             "multiplier": multiplier,
             "scales_with": s.get("scales_with") or [],
-            "levelup": [],
-            "effects": [],
+            "levelup": s.get("level_progress_description") or [],
+            "effects": _effect_names(s.get("effects")),
         }
         skills[str(sid)] = entry
     return skills
