@@ -2,6 +2,11 @@
 /dist
 *.wasm.tmp
 
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
 # Images de monstres téléchargées localement (trop volumineuses pour git,
 # régénérables via `python3 scripts/download_monster_images.py`)
 /public/monsters/*.png

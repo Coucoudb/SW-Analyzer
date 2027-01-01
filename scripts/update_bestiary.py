@@ -143,18 +143,18 @@ def build_monsters(raw_monsters: list[dict]) -> dict:
             "slug": m.get("bestiary_slug", ""),
             "element": ELEMENT_MAP.get(element_raw, 0),
             "archetype": ARCHETYPE_MAP.get(archetype_raw, 0),
-            "base_stars": m.get("base_stars", 0) or m.get("natural_stars", 0),
-            "base_hp": m.get("base_hp", 0),
-            "base_attack": m.get("base_attack", 0),
-            "base_defense": m.get("base_defense", 0),
-            "speed": m.get("speed", 0),
-            "crit_rate": m.get("crit_rate", 0),
-            "crit_damage": m.get("crit_damage", 0),
-            "resistance": m.get("resistance", 0),
-            "accuracy": m.get("accuracy", 0),
-            "max_lvl_hp": m.get("max_lvl_hp", 0),
-            "max_lvl_attack": m.get("max_lvl_attack", 0),
-            "max_lvl_defense": m.get("max_lvl_defense", 0),
+            "base_stars": m.get("base_stars") or m.get("natural_stars") or 0,
+            "base_hp": m.get("base_hp") or 0,
+            "base_attack": m.get("base_attack") or 0,
+            "base_defense": m.get("base_defense") or 0,
+            "speed": m.get("speed") or 0,
+            "crit_rate": m.get("crit_rate") or 0,
+            "crit_damage": m.get("crit_damage") or 0,
+            "resistance": m.get("resistance") or 0,
+            "accuracy": m.get("accuracy") or 0,
+            "max_lvl_hp": m.get("max_lvl_hp") or 0,
+            "max_lvl_attack": m.get("max_lvl_attack") or 0,
+            "max_lvl_defense": m.get("max_lvl_defense") or 0,
             "skills": m.get("skills", []) or [],
             "leader_skill": m.get("leader_skill"),
         }
@@ -168,10 +168,15 @@ def build_monsters(raw_monsters: list[dict]) -> dict:
 
 
 def build_skills(raw_skills: list[dict]) -> dict:
-    """Transforme la liste API skills en dict keyed by com2us_id."""
+    """Transforme la liste API skills en dict keyed by l'id interne SWFarm.
+
+    Les tableaux `skills` des monstres référencent cet id interne (et non le
+    `com2us_id`), donc la clé doit être `id` pour que `Bestiary::skill()`
+        puisse résoudre chaque compétence.
+    """
     skills: dict[str, dict] = {}
     for s in raw_skills:
-        sid = s.get("com2us_id") or s.get("id")
+        sid = s.get("id")
         if sid is None:
             continue
         entry = {
