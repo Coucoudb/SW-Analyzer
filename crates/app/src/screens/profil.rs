@@ -44,8 +44,8 @@ pub fn ProfilScreen(state: AppState) -> impl IntoView {
             {move || bx.get().map(|b| {
                 let w = b.wizard.clone();
                 view! {
-                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:1rem;">
-                        <div style="border:1px solid #ddd; border-radius:8px; padding:1rem;">
+                    <div class="grid">
+                        <div class="card">
                             <h3 style="margin-top:0">{w.wizard_name.clone()}</h3>
                             <p>"ID invocateur : " <code>{w.wizard_id}</code></p>
                             <p>"Niveau : " <strong>{w.wizard_level}</strong> " (" {w.experience} " XP)"</p>
@@ -53,7 +53,7 @@ pub fn ProfilScreen(state: AppState) -> impl IntoView {
                                 " (" {w.wizard_last_country.clone()} "/" {w.wizard_last_lang.clone()} ")"</p>
                             <p>"Export du : " {fmt_ts(b.export_time)}</p>
                         </div>
-                        <div style="border:1px solid #ddd; border-radius:8px; padding:1rem;">
+                        <div class="card">
                             <h3 style="margin-top:0">"Ressources"</h3>
                             <p>"Mana : " <strong>{w.wizard_mana}</strong></p>
                             <p>"Cristaux : " <strong>{w.wizard_crystal}</strong>
@@ -63,7 +63,7 @@ pub fn ProfilScreen(state: AppState) -> impl IntoView {
                             <p>"Points sociaux : " {w.social_point_current} "/" {w.social_point_max}</p>
                             <p>"Points d'honneur : " {w.honor_point} " — points de guilde : " {w.guild_point}</p>
                         </div>
-                        <div style="border:1px solid #ddd; border-radius:8px; padding:1rem;">
+                        <div class="card">
                             <h3 style="margin-top:0">"Box"</h3>
                             <p>"Monstres : " <strong>{b.monsters.len()}</strong></p>
                             <p>"Runes : " <strong>{b.runes.len()}</strong>

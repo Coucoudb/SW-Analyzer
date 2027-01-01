@@ -1,22 +1,24 @@
 //! Écran Box : liste des monstres du joueur, filtrables par élément et par
 //! étoiles natives (depuis le bestiaire, pas les étoiles courantes).
+//! Chaque carte est cliquable et ouvre la page détaillée du monstre.
 
 use leptos::prelude::*;
 use model::Monster;
 
-use super::helpers::{element_color, element_label, monster_image_url, monster_name, native_stars};
-use crate::state::AppState;
+use super::helpers::{element_label, monster_image_url, monster_name, native_stars};
+use crate::state::{AppState, Screen};
 
 #[component]
 pub fn BoxScreen(state: AppState) -> impl IntoView {
     let bx = state.box_;
     let filter_element = RwSignal::new(0u8); // 0 = tous
     let filter_stars = RwSignal::new(0u8); // 0 = toutes
+    let screen = state.screen;
 
     view! {
         <section>
             <h2>"Box — monstres"</h2>
-            <div style="display:flex; gap:1rem; flex-wrap:wrap; margin-bottom:1rem; align-items:end;">
+            <div class="filter-bar">
                 <label>"Élément "
                     <select on:change=move |ev| {
                         let v = event_target_value(&ev);
@@ -51,61 +53,63 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
                 // Star filter compares against the STATIC `base_stars` from the
                 // bestiary entry — NOT the current `m.stars`, which may be higher
                 // after evolution / awakening / upgrade during gameplay.
-                let mut monsters: Vec<Monster> = b.monsters.iter()
-                    .filter(|m| {
-                        let base = data::bestiary_entry(m.master_id)
-                            .map(|e| e.base_stars)
-                            .unwrap_or(0);
-                        (fe == 0 || u8::from(m.element) == fe) && (fs == 0 || base == fs)
-                    })
-                    .cloned()
-                    .collect();
-                monsters.sort_by_key(|m| m.master_id);
+                let mut monster_counts: std::collections::HashMap<u32, (Monster, usize)> =
+                    std::collections::HashMap::new();
+                for m in b.monsters.iter() {
+                    let base = data::bestiary_entry(m.master_id)
+                        .map(|e| e.base_stars)
+                        .unwrap_or(0);
+                    if (fe == 0 || u8::from(m.element) == fe) && (fs == 0 || base == fs) {
+                        let entry = monster_counts.entry(m.master_id).or_insert((m.clone(), 0));
+                        entry.1 += 1;
+                    }
+                }
+                let mut monsters: Vec<(Monster, usize)> =
+                    monster_counts.into_iter().map(|(_, (m, c))| (m, c)).collect();
+                monsters.sort_by_key(|(m, _)| m.master_id);
                 let total = b.monsters.len();
+                let distinct = monsters.len();
                 view! {
-                    <p style="color:#666">{monsters.len()} " / " {total} " monstres"</p>
-                    <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:0.75rem;">
+                    <p class="muted">{distinct} " / " {total} " monstres"</p>
+                    <div class="grid monsters">
                         <For
                             each=move || monsters.clone()
-                            key=|m| m.unit_id
-                            children=move |m| {
+                            key=|(m, _)| m.master_id
+                            children=move |(m, count)| {
+                                let master_id = m.master_id;
                                 let name = monster_name(&m);
                                 let el = m.element;
                                 let ns = native_stars(&m);
                                 let img_url = monster_image_url(m.master_id);
                                 let img_alt = name.clone();
-                                let stars_txt = if ns == m.stars {
-                                    format!("{}★", ns)
-                                } else {
-                                    format!("{}★ nat. → {}★", ns, m.stars)
-                                };
-                                let runes: Vec<&model::Rune> = b.runes.iter().filter(|r| r.equipped_on == Some(m.unit_id)).collect();
+                                let el_label = element_label(el);
+                                let stars: String = (0..ns).map(|_| "★").collect();
                                 view! {
-                                    <div style="border:1px solid #ddd; border-radius:8px; padding:0.75rem;">
-                                        <div style="display:flex; gap:0.6rem; align-items:center;">
-                                            {move || img_url.as_ref().map(|u| view! {
-                                                <img src=u.clone()
-                                                     alt=img_alt.clone()
-                                                     style="width:56px; height:56px; object-fit:contain; image-rendering:auto; flex-shrink:0;"/>
-                                            })}
+                                    <button type="button" class="monster-card"
+                                        on:click=move |_| {
+                                            screen.set(Screen::MonsterDetail { master_id });
+                                        }>
+                                        {move || img_url.as_ref().map(|u| view! {
+                                            <img src=u.clone()
+                                                 alt=img_alt.clone()
+                                                 class="monster-img"/>
+                                        })}
+                                        <div class="card-header">
                                             <div style="display:flex; flex-direction:column;">
-                                                <div style="display:flex; justify-content:space-between; gap:0.5rem;">
-                                                    <strong>{name}</strong>
-                                                    <span style=move || format!("color:{}; font-weight:bold", element_color(el))>{element_label(el)}</span>
+                                                <div class="name-row">
+                                                    <strong class="name">{name}</strong>
+                                                    {if count > 1 { view! { <span class="monster-count">"x" {count}</span> }.into_any() } else { view! {}.into_any() }}
+                                                    <span class=move || format!("element element-{}", u8::from(el))>{el_label}</span>
                                                 </div>
-                                        <div style="color:#666; font-size:0.85rem;">
-                                            {stars_txt} " — niv. " {m.level} " — #" {m.master_id}
+                                                <div class="stars">
+                                                    {stars} <span class="muted">{ns}"★"</span>
+                                                </div>
+                                                <div class="muted">
+                                                    "#" {master_id}
+                                                </div>
+                                            </div>
                                         </div>
-                                        <div style="font-size:0.85rem; margin-top:0.25rem;">
-                                            "PV " {m.hp} " · ATQ " {m.atk} " · DÉF " {m.def} " · VIT " {m.spd}<br/>
-                                            "TC " {m.crit_rate} "% · DC " {m.crit_dmg} "% · RÉS " {m.resist} "% · PRÉ " {m.accuracy} "%"
-                                        </div>
-                                        <div style="font-size:0.8rem; color:#555; margin-top:0.25rem;">
-                                            {runes.len()} " runes équipées, " {m.artifact_ids.len()} " artefacts, " {m.relic_ids.len()} " relique(s)"
-                                        </div>
-                                        </div>
-                                    </div>
-                                    </div>
+                                    </button>
                                 }
                             }
                         />

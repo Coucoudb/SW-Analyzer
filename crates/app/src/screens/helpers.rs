@@ -28,11 +28,11 @@ impl InventoryTab {
 
 /// Style d'un bouton d'onglet : mis en évidence s'il est actif (même rendu
 /// que dans l'écran Runes : onglets « en onglets » avec bordure basse).
-pub fn tab_style(active: bool) -> &'static str {
+pub fn tab_class(active: bool) -> &'static str {
     if active {
-        "background:#2b6cb0; color:#fff; border:1px solid #2b6cb0; border-radius:6px 6px 0 0; padding:0.4rem 1rem; cursor:pointer;"
+        "tab tab-active"
     } else {
-        "background:#fff; color:#2b6cb0; border:1px solid #2b6cb0; border-bottom:none; border-radius:6px 6px 0 0; padding:0.4rem 1rem; cursor:pointer;"
+        "tab"
     }
 }
 
@@ -40,10 +40,10 @@ pub fn tab_style(active: bool) -> &'static str {
 /// d'inventaire (Runes, Artefacts, …).
 pub fn inventory_tab_bar(tab: RwSignal<InventoryTab>) -> impl IntoView {
     view! {
-        <div style="display:flex; gap:0.25rem; border-bottom:2px solid #2b6cb0; margin-bottom:1rem;">
+        <div class="tab-bar">
             {InventoryTab::all().iter().map(|&t| {
                 view! {
-                    <button style=move || tab_style(tab.get() == t)
+                    <button class=move || tab_class(tab.get() == t)
                         on:click=move |_| tab.set(t)>
                         {t.label()}
                     </button>
@@ -193,13 +193,13 @@ pub fn sub_effect_view(
         match m {
             GemMarker::None => view! {}.into_any(),
             GemMarker::Applied => view! {
-                <span style="color:#666; font-weight:600;">" ⟲"</span>
+                <span class="gem-marker applied">" ⟲"</span>
             }
             .into_any(),
             GemMarker::Upgrade(g) => {
                 let txt = format!(" ⟲ +{g}");
                 view! {
-                    <span style="color:#0f766e; font-weight:600;">{txt}</span>
+                    <span class="gem-marker upgrade">{txt}</span>
                 }
                 .into_any()
             }
@@ -208,17 +208,17 @@ pub fn sub_effect_view(
     if grind > 0 {
         let color = grind_color(typ, grind).unwrap_or("#2b6cb0");
         view! {
-            <span style="white-space:nowrap;">
+            <span class="sub-effect nowrap">
                 {base}
                 " "
-                <span style=format!("color:{color}; font-weight:600;")>{"+"}{grind}</span>
+                <span class="grind-value" style=format!("color:{color}")>{"+"}{grind}</span>
                 {marker_view(marker)}
             </span>
         }
         .into_any()
     } else {
         view! {
-            <span style="white-space:nowrap;">
+            <span class="sub-effect nowrap">
                 {base}
                 {marker_view(marker)}
             </span>
@@ -232,12 +232,12 @@ pub fn sub_effect_view(
 /// ⟲ = ligne gemmée, ⟲ +x = gain restant avec une gemme légendaire max.
 pub fn grind_legend() -> impl IntoView {
     view! {
-        <div style="display:flex; gap:1.2rem; flex-wrap:wrap; font-size:0.8rem; color:#444; margin-bottom:0.4rem;">
-            <span><span style="color:#2b6cb0; font-weight:700;">"+x"</span>" meule magique (bleu)"</span>
-            <span><span style="color:#805ad5; font-weight:700;">"+x"</span>" meule héroïque (violet)"</span>
-            <span><span style="color:#ed8b16; font-weight:700;">"+x"</span>" meule légendaire (orange)"</span>
-            <span><span style="color:#666; font-weight:700;">"⟲"</span>" ligne gemmée au max"</span>
-            <span><span style="color:#0f766e; font-weight:700;">"⟲ +x"</span>" gain en stat si gemme légendaire max (ligne gemmée non max)"</span>
+        <div class="grind-legend">
+            <span><span class="grind-color grind-magic">"+x"</span>" meule magique (bleu)"</span>
+            <span><span class="grind-color grind-heroic">"+x"</span>" meule héroïque (violet)"</span>
+            <span><span class="grind-color grind-legendary">"+x"</span>" meule légendaire (orange)"</span>
+            <span><span class="grind-color grind-gem">"⟲"</span>" ligne gemmée au max"</span>
+            <span><span class="grind-color grind-gem-upgrade">"⟲ +x"</span>" gain en stat si gemme légendaire max (ligne gemmée non max)"</span>
         </div>
     }
 }

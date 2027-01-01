@@ -162,7 +162,7 @@ pub fn ImportScreen(state: AppState) -> impl IntoView {
             <div
                 on:drop=on_drop
                 on:dragover=on_dragover
-                style="border: 2px dashed #888; border-radius: 8px; padding: 2rem; text-align: center; background: #fafafa;"
+                class="drop-zone"
             >
                 <p>"Déposez le fichier .json ici"</p>
                 <p>"ou"</p>
@@ -172,13 +172,13 @@ pub fn ImportScreen(state: AppState) -> impl IntoView {
             </div>
 
             {move || error.get().map(|e| view! {
-                <p style="color:#b00; background:#fee; padding:0.5rem 1rem; border-radius:6px; margin-top:1rem;">
+                <p class="error-msg">
                     {e}
                 </p>
             })}
 
             {move || has_box().then(|| view! {
-                <p style="color:#080; margin-top:1rem;">
+                <p class="success-msg">
                     "Export déjà chargé — utilisez le menu pour consulter la box, les runes, les artefacts et les reliques."
                 </p>
             })}

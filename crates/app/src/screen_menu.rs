@@ -10,18 +10,10 @@ use leptos::prelude::*;
 
 use crate::import::ImportScreen;
 use crate::screens::{
-    ArtifactsScreen, BoxScreen, OptimizerScreen, ProfilScreen, RelicsScreen, RunesScreen,
+    ArtifactsScreen, BoxScreen, MonsterDetailScreen, OptimizerScreen, ProfilScreen, RelicsScreen,
+    RunesScreen,
 };
 use crate::state::{AppState, Screen};
-
-/// Style d'un bouton de navigation : mis en évidence s'il est actif.
-fn nav_style(active: bool) -> String {
-    if active {
-        "background:#2b6cb0; color:#fff; border:1px solid #2b6cb0; border-radius:6px; padding:0.4rem 0.9rem; cursor:pointer;".into()
-    } else {
-        "background:#fff; color:#2b6cb0; border:1px solid #2b6cb0; border-radius:6px; padding:0.4rem 0.9rem; cursor:pointer;".into()
-    }
-}
 
 /// Écran d'import seul (aucun menu tant qu'aucun JSON n'est chargé), ou barre
 /// de navigation + contenu de l'écran actif.
@@ -37,17 +29,19 @@ pub fn ScreenMenu(state: AppState) -> impl IntoView {
             } else {
                 let nav = nav_state.clone();
                 view! {
-                    <nav style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1.5rem;">
+                    <nav class="nav">
                         <button
                             on:click=move |_| nav.screen.set(Screen::Import)
-                            style=move || nav_style(nav.screen.get() == Screen::Import)
+                            class:btn-active=move || nav.screen.get() == Screen::Import
+                            class=("btn", true)
                         >"Importer"</button>
                         {Screen::all().iter().map(|&s| {
                             let st = nav.clone();
                             view! {
                                 <button
                                     on:click=move |_| st.screen.set(s)
-                                    style=move || nav_style(st.screen.get() == s)
+                                    class:btn-active=move || st.screen.get() == s
+                                    class=("btn", true)
                                 >{s.label()}</button>
                             }
                         }).collect_view()}
@@ -70,6 +64,9 @@ impl AppState {
             Screen::Import => view! { <ImportScreen state=state.clone() /> }.into_any(),
             Screen::Profil => view! { <ProfilScreen state=state.clone() /> }.into_any(),
             Screen::Box => view! { <BoxScreen state=state.clone() /> }.into_any(),
+            Screen::MonsterDetail { master_id } => {
+                view! { <MonsterDetailScreen state=state.clone() master_id /> }.into_any()
+            }
             Screen::Runes => view! { <RunesScreen state=state.clone() /> }.into_any(),
             Screen::Artefacts => view! { <ArtifactsScreen state=state.clone() /> }.into_any(),
             Screen::Reliques => view! { <RelicsScreen state=state.clone() /> }.into_any(),

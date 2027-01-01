@@ -323,9 +323,9 @@ fn top3_for_attribute(
 /// Style d'une cellule du tableau d'analyse : vert si la valeur atteint son seuil configuré.
 fn analysis_cell_style(value: f64, threshold: Option<f64>) -> &'static str {
     if threshold.is_some_and(|threshold| value >= threshold) {
-        "padding:0.25rem 0.4rem; border-left:1px solid #eee; text-align:center; background:#c6f6d5; color:#22543d; font-weight:bold;"
+        "analysis-cell ok"
     } else {
-        "padding:0.25rem 0.4rem; border-left:1px solid #eee; text-align:center; background:#8A2020; color:#fb7878; font-weight:bold;"
+        "analysis-cell bad"
     }
 }
 
@@ -348,31 +348,31 @@ fn attribute_analysis_table(arts: Vec<Artifact>, filter_index: usize) -> impl In
             })
             .collect();
     view! {
-        <table style="border-collapse:collapse; font-size:0.85rem; margin-top:0.5rem;">
+        <table class="table analysis-table">
             <thead>
-                <tr style="text-align:center; border-bottom:2px solid #ccc;">
-                    <th style="padding:0.3rem 0.8rem 0.3rem 0; text-align:left;" rowspan=3>"Sous-effet"</th>
+                <tr class="text-align-center border-bottom-2">
+                    <th class="rowspan" rowspan=3>"Sous-effet"</th>
                     {ANALYSIS_ELEMENTS.iter().map(|(_, element_label)| {
                         view! {
-                            <th style="padding:0.3rem 0.8rem; border-left:2px solid #ccc; text-align:center; font-weight:bold;" colspan=9>{*element_label}</th>
+                            <th class="analysis-col-header" colspan=9>{*element_label}</th>
                         }
                     }).collect_view()}
                 </tr>
-                <tr style="text-align:center; border-bottom:1px solid #ddd;">
+                <tr class="text-align-center border-bottom">
                     {ANALYSIS_ELEMENTS.iter().flat_map(|_| {
                         ANALYSIS_MAIN_STATS.iter().map(|(_, main_label)| {
                             view! {
-                                <th style="padding:0.2rem 0.4rem; border-left:1px solid #eee; color:#555; font-weight:bold;" colspan=3>{*main_label}</th>
+                                <th class="analysis-sub-header" colspan=3>{*main_label}</th>
                             }
                         }).collect::<Vec<_>>()
                     }).collect_view()}
                 </tr>
-                <tr style="text-align:center; border-bottom:1px solid #ddd;">
+                <tr class="text-align-center border-bottom">
                     {ANALYSIS_ELEMENTS.iter().flat_map(|_| {
                         ANALYSIS_MAIN_STATS.iter().flat_map(|_| {
                             ["Top 1", "Top 2", "Top 3"].iter().map(|rank| {
                                 view! {
-                                    <th style="padding:0.2rem 0.4rem; border-left:1px solid #eee; color:#555; font-size:0.75rem; font-weight:normal;">{*rank}</th>
+                                    <th class="analysis-rank-header">{*rank}</th>
                                 }
                             }).collect::<Vec<_>>()
                         }).collect::<Vec<_>>()
@@ -383,12 +383,12 @@ fn attribute_analysis_table(arts: Vec<Artifact>, filter_index: usize) -> impl In
             {rows.iter().map(|(sub_label, cells)| {
                 let sub_label = sub_label.clone();
                 view! {
-                    <tr style="border-bottom:1px solid #eee;">
-                        <td style="padding:0.25rem 0.8rem 0.25rem 0; font-weight:bold; white-space:nowrap;">{sub_label}</td>
+                    <tr class="border-bottom">
+                        <td class="analysis-sub-label">{sub_label}</td>
                         {cells.iter().flat_map(|top3| {
                             top3.iter().map(|(value, text, threshold)| {
                                 view! {
-                                    <td style=analysis_cell_style(*value, *threshold)>{text.clone()}</td>
+                                    <td class=analysis_cell_style(*value, *threshold)>{text.clone()}</td>
                                 }
                             }).collect::<Vec<_>>()
                         }).collect_view()}
@@ -426,34 +426,34 @@ fn type_analysis_table(arts: Vec<Artifact>, filter_index: usize) -> impl IntoVie
             .collect();
 
     view! {
-        <table style="border-collapse:collapse; font-size:0.85rem; margin-top:0.5rem;">
+        <table class="table analysis-table">
             <thead>
                  // Ligne 1 : grosses colonnes par type d'artefact
-                <tr style="text-align:center; border-bottom:2px solid #ccc;">
-                    <th style="padding:0.3rem 0.8rem 0.3rem 0; text-align:left;" rowspan=3>"Sous-effet"</th>
+                <tr class="text-align-center border-bottom-2">
+                    <th class="rowspan" rowspan=3>"Sous-effet"</th>
                     {TYPE_ANALYSIS_STYLES.iter().map(|(_, label)| {
                         view! {
-                            <th style="padding:0.3rem 0.8rem; border-left:2px solid #ccc; text-align:center; font-weight:bold;" colspan=9>{*label}</th>
+                            <th class="analysis-col-header" colspan=9>{*label}</th>
                         }
                     }).collect_view()}
                 </tr>
                 // Ligne 2 : sous-colonnes par stat principale
-                <tr style="text-align:center; border-bottom:1px solid #ddd;">
+                <tr class="text-align-center border-bottom">
                     {TYPE_ANALYSIS_STYLES.iter().flat_map(|_| {
                         ANALYSIS_MAIN_STATS.iter().map(|(_, main_label)| {
                             view! {
-                                <th style="padding:0.2rem 0.4rem; border-left:1px solid #eee; color:#555; font-weight:bold;" colspan=3>{*main_label}</th>
+                                <th class="analysis-sub-header" colspan=3>{*main_label}</th>
                             }
                         }).collect::<Vec<_>>()
                     }).collect_view()}
                 </tr>
                 // Ligne 3 : sous-colonnes Top 1 / Top 2 / Top 3 pour chaque stat principale
-                <tr style="text-align:center; border-bottom:1px solid #ddd;">
+                <tr class="text-align-center border-bottom">
                     {TYPE_ANALYSIS_STYLES.iter().flat_map(|_| {
                         ANALYSIS_MAIN_STATS.iter().flat_map(|_| {
                             ["Top 1", "Top 2", "Top 3"].iter().map(|rank| {
                                 view! {
-                                    <th style="padding:0.2rem 0.4rem; border-left:1px solid #eee; color:#555; font-size:0.75rem; font-weight:normal;">{*rank}</th>
+                                    <th class="analysis-rank-header">{*rank}</th>
                                 }
                             }).collect::<Vec<_>>()
                         }).collect::<Vec<_>>()
@@ -464,12 +464,12 @@ fn type_analysis_table(arts: Vec<Artifact>, filter_index: usize) -> impl IntoVie
             {rows.iter().map(|(sub_label, cells)| {
                 let sub_label = sub_label.clone();
                 view! {
-                    <tr style="border-bottom:1px solid #eee;">
-                        <td style="padding:0.25rem 0.8rem 0.25rem 0; font-weight:bold; white-space:nowrap;">{sub_label}</td>
+                    <tr class="border-bottom">
+                        <td class="analysis-sub-label">{sub_label}</td>
                         {cells.iter().flat_map(|top3| {
                             top3.iter().map(|(value, text, threshold)| {
                                 view! {
-                                    <td style=analysis_cell_style(*value, *threshold)>{text.clone()}</td>
+                                    <td class=analysis_cell_style(*value, *threshold)>{text.clone()}</td>
                                 }
                             }).collect::<Vec<_>>()
                         }).collect_view()}
@@ -503,22 +503,22 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
             {move || match sub_menu.get() {
                 InventoryTab::Inventaire => view! {
                     <h3>"Inventaire — artefacts"</h3>
-                    <details style="margin-bottom:1rem; font-size:0.85rem; color:#555;">
+                    <details class="meaning-details">
                         <summary style="cursor:pointer; font-weight:bold;">
                             "Tableau des significations des IDs d'effets (artefacts)"
                         </summary>
                         <div style="display:flex; gap:2rem; flex-wrap:wrap; margin-top:0.5rem;">
                             <div>
                                 <h3 style="margin:0.25rem 0; font-size:0.9rem;">"Effet principal"</h3>
-                                <table style="border-collapse:collapse;">
+                                <table class="table compact">
                                     <thead>
-                                        <tr style="text-align:left; border-bottom:1px solid #ccc;">
+                                        <tr class="text-align-left border-bottom">
                                             <th style="padding-right:1rem;">"ID"</th><th>"Signification"</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                     {ARTIFACT_MAIN_IDS.iter().map(|id| view! {
-                                        <tr style="border-bottom:1px solid #eee;">
+                                        <tr class="border-bottom">
                                             <td><code>{format!("#{}", id)}</code></td>
                                             <td>{artifact_main_effect_label(*id)}</td>
                                         </tr>
@@ -528,15 +528,15 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                             </div>
                             <div>
                                 <h3 style="margin:0.25rem 0; font-size:0.9rem;">"Sous-effets"</h3>
-                                <table style="border-collapse:collapse;">
+                                <table class="table compact">
                                     <thead>
-                                        <tr style="text-align:left; border-bottom:1px solid #ccc;">
+                                        <tr class="text-align-left border-bottom">
                                             <th style="padding-right:1rem;">"ID"</th><th>"Signification"</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                     {ARTIFACT_SUB_IDS.iter().map(|id| view! {
-                                        <tr style="border-bottom:1px solid #eee;">
+                                        <tr class="border-bottom">
                                             <td><code>{format!("#{}", id)}</code></td>
                                             <td>{artifact_sub_effect_label(*id)}</td>
                                         </tr>
@@ -546,7 +546,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                             </div>
                         </div>
                     </details>
-                    <div style="margin-bottom:1rem; display:flex; gap:1rem; flex-wrap:wrap; align-items:end;">
+                    <div class="filter-bar">
                         <label>"Catégorie "
                             <select on:change=move |ev| {
                                 filter_category.set(event_target_value(&ev).parse().unwrap_or(0));
@@ -559,8 +559,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                             </select>
                         </label>
 
-                        // Filtre attribut : visible uniquement si catégorie = attribut
-                        <label style=move || if filter_category.get() == 1 { "display:inline" } else { "display:none" }>"Attribut "
+                        <label class=move || if filter_category.get() == 1 { "visible" } else { "hidden" }>"Attribut "
                             <select on:change=move |ev| { filter_element.set(event_target_value(&ev).parse().unwrap_or(0)); }>
                                 <option value="0">"Tous"</option>
                                 <option value="1">"Eau"</option>
@@ -571,8 +570,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                             </select>
                         </label>
 
-                        // Filtre type : visible uniquement si catégorie = type
-                        <label style=move || if filter_category.get() == 2 { "display:inline" } else { "display:none" }>"Type "
+                        <label class=move || if filter_category.get() == 2 { "visible" } else { "hidden" }>"Type "
                             <select on:change=move |ev| { filter_style.set(event_target_value(&ev).parse().unwrap_or(0)); }>
                                 <option value="0">"Tous"</option>
                                 <option value="1">"Attaque"</option>
@@ -591,19 +589,18 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                             </select>
                         </label>
 
-                        // Filtre par sous-effets (choix multiple) : panneau repliable de cases à cocher
-                        <details style="flex-basis:100%; font-size:0.85rem;">
+                        <details class="sub-effect-details" style="flex-basis:100%; font-size:0.85rem;">
                             <summary style="cursor:pointer; font-weight:bold;">
                                 {move || {
                                     let n = filter_sub_effects.get().len();
                                     if n == 0 { "Sous-effets : tous".to_string() } else { format!("Sous-effets : {n} sélectionné(s)") }
                                 }}
                             </summary>
-                            <div style="display:flex; flex-wrap:wrap; gap:0.25rem 1rem; margin-top:0.4rem; max-height:12rem; overflow-y:auto; padding:0.3rem; border:1px solid #ddd; border-radius:4px;">
+                            <div class="sub-effect-list">
                                 {ARTIFACT_SUB_IDS.iter().map(|id| {
                                     let id = *id;
                                     view! {
-                                        <label style="white-space:nowrap; cursor:pointer;">
+                                        <label class="sub-effect-label">
                                             <input type="checkbox"
                                                 on:change=move |ev| {
                                                     let checked = event_target_checked(&ev);
@@ -628,7 +625,6 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                         let fsub = filter_sub_effects.get();
                         let arts: Vec<Artifact> = b.artifacts.iter()
                             .filter(|a| {
-                                // Catégorie : attribut (element != 0) ou type (style != 0)
                                 let cat_ok = match fc {
                                     1 => a.element != 0,
                                     2 => a.style != 0,
@@ -637,7 +633,6 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                                 let elem_ok = fc != 1 || fe == 0 || a.element == fe;
                                 let style_ok = fc != 2 || fs == 0 || a.style == fs;
                                 let main_ok = fm == 0 || artifact_main_stat_id(&a.main) == fm;
-                                // Sous-effets : l'artefact doit posséder TOUS les IDs cochés (filtre ET)
                                 let sub_ok = fsub.is_empty() || fsub.iter().all(|id| a.subs.iter().any(|s| s.first().copied().unwrap_or(0.0) as i32 == *id));
                                 cat_ok && elem_ok && style_ok && main_ok && sub_ok
                             })
@@ -645,10 +640,10 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                             .collect();
                         let total = b.artifacts.len();
                         view! {
-                            <p style="color:#666">{arts.len()} " / " {total} " artefacts"</p>
-                            <table style="border-collapse:collapse; width:100%; font-size:0.85rem;">
+                            <p class="muted">{arts.len()} " / " {total} " artefacts"</p>
+                            <table class="table">
                                 <thead>
-                                    <tr style="text-align:left; border-bottom:2px solid #ccc;">
+                                    <tr class="text-align-left border-bottom-2">
                                         <th>"ID"</th><th>"Catégorie"</th><th>"Attribut"</th><th>"Type"</th><th>"Stat princ."</th><th>"Niv."</th><th>"Principale"</th><th>"Sous-effets"</th><th>"Équipé sur"</th>
                                     </tr>
                                 </thead>
@@ -665,8 +660,8 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                                         let style = artifact_style_label(a.style).unwrap_or("—");
                                         let categorie = if a.element != 0 { "Attribut" } else { "Type" };
                                         view! {
-                                            <tr style="border-bottom:1px solid #eee;">
-                                                <td><code style="font-size:0.75rem">{a.id}</code></td>
+                                            <tr class="border-bottom">
+                                                <td><code class="small-code">{a.id}</code></td>
                                                 <td>{categorie}</td>
                                                 <td>{elem}</td>
                                                 <td>{style}</td>
@@ -674,7 +669,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                                                 <td>"+" {a.level}</td>
                                                 <td>{format_artifact_main(&a.main)}</td>
                                                 <td>
-                                                    <ul style="margin:0; padding-left:1rem;">
+                                                    <ul class="sub-list">
                                                     {subs.iter().map(|s| view! { <li>{s.clone()}</li> }).collect_view()}
                                                     </ul>
                                                 </td>
@@ -699,7 +694,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                         </select>
                     </label>
                     <h3 style="margin-top:2rem;">"Analyse — Top 3 par artefacts attributs"</h3>
-                    <p style="color:#666; font-size:0.85rem; margin-top:0;">
+                    <p class="muted" style="font-size:0.85rem; margin-top:0;">
                         "Pour chaque artefact d'attribut et chaque sous-effet, les 3 meilleures valeurs (Top 1/2/3)."
                     </p>
                     {move || {
@@ -707,7 +702,7 @@ pub fn ArtifactsScreen(state: AppState) -> impl IntoView {
                         attribute_analysis_table(b.artifacts.clone(), filter_effect_category.get()).into_any()
                     }}
                     <h3 style="margin-top:2rem;">"Analyse — Top 3 par type d'artefact"</h3>
-                    <p style="color:#666; font-size:0.85rem; margin-top:0;">
+                    <p class="muted" style="font-size:0.85rem; margin-top:0;">
                         "Pour chaque type d'artefact, stat principale et sous-effet, les 3 meilleures valeurs (Top 1/2/3)."
                     </p>
                     {move || {

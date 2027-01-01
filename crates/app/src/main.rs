@@ -21,7 +21,7 @@ fn App() -> impl IntoView {
     provide_context(state.clone());
 
     view! {
-        <main style="font-family: system-ui, sans-serif; max-width: 72rem; margin: 2rem auto; padding: 0 1rem;">
+        <main>
             {move || {
                 // Sans export chargé : uniquement la page d'import, sans en-tête.
                 if state.box_.get().is_none() {
@@ -31,7 +31,7 @@ fn App() -> impl IntoView {
                 view! {
                     <>
                         <h1>"SW Analyzer Account"</h1>
-                        <p style="color:#666; font-size:0.9rem;">
+                        <p class="text-secondary">
                             "Site pour analyser son compte Summoners War. Aucun serveur, 100% en local."
                             " — Calcul d'optimisation dans un worker dédié."
                         </p>

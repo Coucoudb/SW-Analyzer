@@ -8,6 +8,7 @@ pub mod artifacts;
 pub mod effects;
 pub mod helpers;
 pub mod monsters;
+pub mod monster_detail;
 pub mod optimizer;
 pub mod profil;
 pub mod relics;
@@ -15,6 +16,7 @@ pub mod runes;
 
 pub use artifacts::ArtifactsScreen;
 pub use monsters::BoxScreen;
+pub use monster_detail::MonsterDetailScreen;
 pub use optimizer::OptimizerScreen;
 pub use profil::ProfilScreen;
 pub use relics::RelicsScreen;

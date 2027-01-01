@@ -32,6 +32,8 @@ where
 
 /// Raw JSON embedded at compile time.
 const BESTIARY_JSON: &str = include_str!("../bestiary.json");
+/// Raw skill data (extracted from bestiary.json) with human-readable names.
+const SKILL_JSON: &str = include_str!("../skill.json");
 
 // ---------------------------------------------------------------------------
 // Deserialized shapes (mirrors of bestiary.json)
@@ -73,10 +75,14 @@ struct MonsterEntry {
     leader_skill: Option<LeaderSkillEntry>,
 }
 
+/// Une entrée de skill depuis skill.json.
 #[derive(Debug, Deserialize)]
 struct SkillEntry {
     #[allow(dead_code)]
     name: String,
+    /// Description lisible de la compétence (ex: "Bites your enemy...").
+    #[serde(default)]
+    description: String,
     /// -1 for passives / unused skills; stored as-is.
     slot: i32,
     passive: bool,
@@ -89,6 +95,18 @@ struct SkillEntry {
     multiplier_raw: Option<serde_json::Value>,
     #[serde(default)]
     scales_with: Vec<String>,
+    /// Progression des bonus par niveau (ex: ["Damage +5%", "Damage +15%"]).
+    #[serde(default)]
+    levelup: Vec<String>,
+    /// Effets de la compétence (ex: ["Self-Heal", "Multiplier Formula"]).
+    #[serde(default)]
+    effects: Vec<String>,
+}
+
+/// Wrapper for skill.json: a map of skill id -> skill entry.
+#[derive(Debug, Deserialize)]
+struct SkillFile {
+    skills: BTreeMap<u32, SkillEntry>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -142,6 +160,10 @@ pub struct LeaderSkill {
 #[derive(Debug, Clone)]
 pub struct BestiarySkill {
     pub skill_id: u32,
+    /// Human-readable skill name (from skill.json).
+    pub name: String,
+    /// Description lisible de la compétence (ex: "Bites your enemy...").
+    pub description: String,
     /// -1 for passives / unused skills.
     pub slot: i32,
     pub passive: bool,
@@ -152,6 +174,10 @@ pub struct BestiarySkill {
     /// Machine-readable multiplier tree, e.g. `[["ATK","*",3.8]]`.
     pub multiplier_raw: Option<serde_json::Value>,
     pub scales_with: Vec<String>,
+    /// Progression des bonus par niveau (ex: ["Damage +5%", "Damage +15%"]).
+    pub levelup: Vec<String>,
+    /// Effets de la compétence (ex: ["Self-Heal", "Multiplier Formula"]).
+    pub effects: Vec<String>,
 }
 
 /// The full embedded bestiary, parsed once (lazy) and shared.
@@ -238,14 +264,24 @@ impl Bestiary {
                     )
                 })
                 .collect();
+            let skill_file: SkillFile =
+                serde_json::from_str(SKILL_JSON).expect("embedded skill.json is valid");
             let skills = raw
                 .skills
                 .into_iter()
                 .map(|(id, s)| {
+                    let skill_info = skill_file
+                        .skills
+                        .get(&id);
+                    let name = skill_info
+                        .map(|e| e.name.clone())
+                        .unwrap_or_else(|| format!("Compétence {}", id));
                     (
                         id,
                         BestiarySkill {
                             skill_id: id,
+                            name,
+                            description: skill_info.map(|e| e.description.clone()).unwrap_or_default(),
                             slot: s.slot,
                             passive: s.passive,
                             cooltime: s.cooltime,
@@ -253,6 +289,8 @@ impl Bestiary {
                             multiplier: s.multiplier,
                             multiplier_raw: s.multiplier_raw,
                             scales_with: s.scales_with,
+                            levelup: skill_info.map(|e| e.levelup.clone()).unwrap_or_default(),
+                            effects: skill_info.map(|e| e.effects.clone()).unwrap_or_default(),
                         },
                     )
                 })

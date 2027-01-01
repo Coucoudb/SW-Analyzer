@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Met à jour `bestiary.json` depuis l'API publique SWARFARM.
+"""Met à jour `bestiary.json` depuis l'API publique SWARFARM (v2).
 
-Ce script interroge l'API paginée `https://swarfarm.com/api/v2/` pour
-reconstruire entièrement `crates/data/bestiary.json` :
+Ce script interroge l'API `https://swarfarm.com/api/v2/` (découverte des
+ressources via `GET /api/v2/`) pour reconstruire entièrement
+`crates/data/bestiary.json` :
 
   - `monsters`  : stats de base, élément, archétype, étoiles, skills,
                   leader skill et `image_filename` (icône du monstre) ;
@@ -27,11 +28,12 @@ Options :
 
 import argparse
 import json
+import math
 import os
 import sys
 import urllib.request
 
-API_BASE = "https://swarfarm.com/api/v2"
+API_ROOT = "https://swarfarm.com/api/v2/"
 PAGE_SIZE = 100
 USER_AGENT = "sw-optimizer-bestiary-updater/1.0"
 
@@ -39,39 +41,83 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_OUTPUT = os.path.join(SCRIPT_DIR, "..", "crates", "data", "bestiary.json")
 
 
-def api_get_all(endpoint: str) -> list[dict]:
-    """Récupère tous les résultats d'un endpoint paginé de l'API SWARFARM."""
+def api_discover() -> dict[str, str]:
+    """Interroge `GET /api/v2/` et retourne le mapping ressource -> URL."""
+    url = API_ROOT
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception as e:
+        print(f"[err] découverte API ({url}): {e}", file=sys.stderr)
+        sys.exit(1)
+    if not isinstance(data, dict):
+        print("[err] réponse API racine inattendue (pas un objet JSON)", file=sys.stderr)
+        sys.exit(1)
+    return {k: v for k, v in data.items() if isinstance(v, str)}
+
+
+def api_get_all(url: str) -> list[dict]:
+    """Récupère tous les résultats d'un endpoint paginé de l'API SWARFARM v2.
+
+    Utilise le champ `count` de la première réponse pour calculer le nombre
+    total de pages attendues, afin de s'arrêter proprement même si l'API
+    renvoie un champ `next` non-null au-delà de la dernière page.
+    """
     results: list[dict] = []
     page = 1
+    expected_pages: int | None = None
+
     while True:
-        url = f"{API_BASE}/{endpoint}/?limit={PAGE_SIZE}&page={page}"
+        sep = "&" if "?" in url else "?"
+        paged_url = f"{url}{sep}limit={PAGE_SIZE}&page={page}"
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            req = urllib.request.Request(paged_url, headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(req, timeout=60) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
         except Exception as e:
-            print(f"[err] {endpoint} page {page}: {e}", file=sys.stderr)
+            print(f"[err] {paged_url}: {e}", file=sys.stderr)
             sys.exit(1)
+
         batch = data.get("results", [])
         if not batch:
+            if isinstance(data, list):
+                return data
             break
+
+        # Calcul du nombre total de pages depuis le premier appel
+        if expected_pages is None:
+            total_count = data.get("count", 0)
+            expected_pages = math.ceil(total_count / PAGE_SIZE) if total_count else None
+            if expected_pages:
+                print(f"[api] ~{expected_pages} pages attendues ({total_count} items)")
+
         results.extend(batch)
-        print(f"[api] {endpoint} page {page}: {len(batch)} entrées (total {len(results)})")
+        print(f"[api] page {page}: {len(batch)} entrées (total {len(results)})")
+
+        # Arrêt si on a atteint le nombre de pages théorique
+        if expected_pages and page >= expected_pages:
+            break
+
+        # Arrêt si l'API indique qu'il n'y a pas de page suivante
         if not data.get("next"):
             break
+
         page += 1
+
     return results
 
 
-def api_get_one(endpoint: str, key: str, value) -> dict | None:
-    """Récupère une entrée unique via `?key=value` (ex. monsters/?com2us_id=...)."""
-    url = f"{API_BASE}/{endpoint}/?{key}={value}"
+def api_get_one(url: str, key: str, value) -> dict | None:
+    """Récupère une entrée unique via `?key=value`."""
+    sep = "&" if "?" in url else "?"
+    full_url = f"{url}{sep}{key}={value}"
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        req = urllib.request.Request(full_url, headers={"User-Agent": USER_AGENT})
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except Exception as e:
-        print(f"[err] {endpoint}?{key}={value}: {e}", file=sys.stderr)
+        print(f"[err] {full_url}: {e}", file=sys.stderr)
         return None
     results = data.get("results", [])
     return results[0] if results else None
@@ -82,12 +128,7 @@ ARCHETYPE_MAP = {"Attack": 1, "Defense": 2, "HP": 3, "Support": 4, "Material": 5
 
 
 def build_monsters(raw_monsters: list[dict]) -> dict:
-    """Transforme la liste API en dict keyed by com2us_id, au format bestiary.json.
-
-    L'API renvoie `element`/`archetype` sous forme de chaînes ("Fire", "Defense") :
-    on les convertit en codes numériques attendus par le crate `data`
-    (1=Water, 2=Fire, 3=Wind, 4=Light, 5=Dark ; 1=Attack, 2=Defense, 3=HP, 4=Support, 5=Material).
-    """
+    """Transforme la liste API en dict keyed by com2us_id, au format bestiary.json."""
     monsters: dict[str, dict] = {}
     skipped = 0
     for m in raw_monsters:
@@ -127,12 +168,7 @@ def build_monsters(raw_monsters: list[dict]) -> dict:
 
 
 def build_skills(raw_skills: list[dict]) -> dict:
-    """Transforme la liste API skills en dict keyed by com2us_id.
-
-    L'API renvoie `multiplier_formula` (lisible) et `multiplier_formula_raw`
-    (JSON stringifié, ex. `"[[\\"ATK\\",\\"*\\",3.8]]"`) : on parse le raw en
-    objet JSON pour `multiplier_raw`.
-    """
+    """Transforme la liste API skills en dict keyed by com2us_id."""
     skills: dict[str, dict] = {}
     for s in raw_skills:
         sid = s.get("com2us_id") or s.get("id")
@@ -148,8 +184,6 @@ def build_skills(raw_skills: list[dict]) -> dict:
         }
         raw = s.get("multiplier_formula_raw")
         if raw:
-            # On garde la forme stringifiée (comme dans le bestiary.json
-            # original) pour rester compact ; le crate `data` la parse à la volée.
             entry["multiplier_raw"] = raw if isinstance(raw, str) else json.dumps(raw)
         if s.get("scales_with"):
             entry["scales_with"] = s["scales_with"]
@@ -179,17 +213,33 @@ def main():
                     help=f"chemin de sortie (défaut: {DEFAULT_OUTPUT})")
     args = ap.parse_args()
 
-    print("[api] récupération des monstres...")
-    raw_monsters = api_get_all("monsters")
+    # Découverte des ressources via GET /api/v2/
+    resources = api_discover()
+    print(f"[api] ressources découvertes: {list(resources.keys())}")
+
+    monsters_url = resources.get("monsters")
+    skills_url = resources.get("skills")
+    leaders_url = resources.get("leader-skills")
+
+    if not monsters_url:
+        print("[err] ressource 'monsters' introuvable dans l'API racine", file=sys.stderr)
+        sys.exit(1)
+
+    print("[api] récupération des monstres (monsters)...")
+    raw_monsters = api_get_all(monsters_url)
     print(f"[api] {len(raw_monsters)} monstres reçus")
 
-    print("[api] récupération des skills...")
-    raw_skills = api_get_all("skills")
-    print(f"[api] {len(raw_skills)} skills reçus")
+    raw_skills: list[dict] = []
+    if skills_url:
+        print("[api] récupération des skills (skills)...")
+        raw_skills = api_get_all(skills_url)
+        print(f"[api] {len(raw_skills)} skills reçus")
 
-    print("[api] récupération des leader skills...")
-    raw_leaders = api_get_all("leader-skills")
-    print(f"[api] {len(raw_leaders)} leader skills reçus")
+    raw_leaders: list[dict] = []
+    if leaders_url:
+        print("[api] récupération des leader skills (leader-skills)...")
+        raw_leaders = api_get_all(leaders_url)
+        print(f"[api] {len(raw_leaders)} leader skills reçus")
 
     bestiary = {
         "monsters": build_monsters(raw_monsters),

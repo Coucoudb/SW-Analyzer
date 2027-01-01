@@ -97,22 +97,22 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
     view! {
         <section>
             <h2>"Reliques"</h2>
-            <details style="margin-bottom:1rem; font-size:0.85rem; color:#555;">
+            <details class="meaning-details">
                 <summary style="cursor:pointer; font-weight:bold;">
                     "Tableau des significations des IDs d'effets (reliques)"
                 </summary>
                 <div style="display:flex; gap:2rem; flex-wrap:wrap; margin-top:0.5rem;">
                     <div>
                         <h3 style="margin:0.25rem 0; font-size:0.9rem;">"Effet principal"</h3>
-                        <table style="border-collapse:collapse;">
+                        <table class="table compact">
                             <thead>
-                                <tr style="text-align:left; border-bottom:1px solid #ccc;">
+                                <tr class="text-align-left border-bottom">
                                     <th style="padding-right:1rem;">"ID"</th><th>"Signification"</th>
                                 </tr>
                             </thead>
                             <tbody>
                             {RELIC_MAIN_IDS.iter().map(|id| view! {
-                                <tr style="border-bottom:1px solid #eee;">
+                                <tr class="border-bottom">
                                     <td><code>{format!("#{}", id)}</code></td>
                                     <td>{relic_main_effect_label(*id)}</td>
                                 </tr>
@@ -122,15 +122,15 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
                     </div>
                     <div>
                         <h3 style="margin:0.25rem 0; font-size:0.9rem;">"Sous-effets"</h3>
-                        <table style="border-collapse:collapse;">
+                        <table class="table compact">
                             <thead>
-                                <tr style="text-align:left; border-bottom:1px solid #ccc;">
+                                <tr class="text-align-left border-bottom">
                                     <th style="padding-right:1rem;">"ID"</th><th>"Signification"</th>
                                 </tr>
                             </thead>
                             <tbody>
                             {RELIC_SUB_IDS.iter().map(|id| view! {
-                                <tr style="border-bottom:1px solid #eee;">
+                                <tr class="border-bottom">
                                     <td><code>{format!("#{}", id)}</code></td>
                                     <td>{relic_sub_effect_label(*id)}</td>
                                 </tr>
@@ -140,15 +140,15 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
                     </div>
                     <div>
                         <h3 style="margin:0.25rem 0; font-size:0.9rem;">"Types de relique"</h3>
-                        <table style="border-collapse:collapse;">
+                        <table class="table compact">
                             <thead>
-                                <tr style="text-align:left; border-bottom:1px solid #ccc;">
+                                <tr class="text-align-left border-bottom">
                                     <th style="padding-right:1rem;">"ID"</th><th>"Type"</th>
                                 </tr>
                             </thead>
                             <tbody>
                             {RELIC_TYPE_IDS.iter().map(|id| view! {
-                                <tr style="border-bottom:1px solid #eee;">
+                                <tr class="border-bottom">
                                     <td><code>{*id}</code></td>
                                     <td>{relic_type_label(*id)}</td>
                                 </tr>
@@ -159,8 +159,7 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
                 </div>
             </details>
 
-            // Filtres par type et stat principale
-            <div style="margin-bottom:1rem; display:flex; gap:1rem; align-items:end;">
+            <div class="filter-bar">
                 <label>"Type "
                     <select on:change=move |ev| {
                         type_filter.set(event_target_value(&ev).parse().unwrap_or(0));
@@ -170,8 +169,6 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
                             let Some(b) = bx.get() else {
                                 return view! {}.into_any();
                             };
-                            // Types réellement présents parmi toutes les reliques
-                            // (inventaire + équipées), triés et dédupliqués par ID.
                             let mut seen_ids = HashSet::new();
                             let mut types: Vec<u8> = b.relics.iter()
                                 .filter(|r| seen_ids.insert(r.id))
@@ -221,14 +218,14 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
                     }
                 }
                 view! {
-                    <p style="color:#666">
+                    <p class="muted">
                         {total} " relique(s) au total (IDs distincts)"
                         {if tf.label() != "Tous" { format!(" — type {}", tf.label()) } else { String::new() }}
                         {if f.label() != "Toutes" { format!(" — stat {}", f.label()) } else { String::new() }}
                     </p>
-                    <table style="border-collapse:collapse; width:100%; font-size:0.85rem;">
+                    <table class="table">
                         <thead>
-                            <tr style="text-align:left; border-bottom:2px solid #ccc;">
+                            <tr class="text-align-left border-bottom-2">
                                 <th>"ID"</th><th>"Type"</th><th>"Niv."</th><th>"Principale"</th><th>"Secondaire"</th><th>"Sur"</th>
                             </tr>
                         </thead>
@@ -251,8 +248,8 @@ pub fn RelicsScreen(state: AppState) -> impl IntoView {
                                 let sub = format_relic_sub(&r.sub);
                                 let type_lbl = relic_type_label(r.kind);
                                 view! {
-                                    <tr style="border-bottom:1px solid #eee;">
-                                        <td><code style="font-size:0.75rem">{r.id}</code></td>
+                                    <tr class="border-bottom">
+                                        <td><code class="small-code">{r.id}</code></td>
                                         <td>{type_lbl}</td>
                                         <td>"+" {r.level}</td>
                                         <td>{main}</td>
