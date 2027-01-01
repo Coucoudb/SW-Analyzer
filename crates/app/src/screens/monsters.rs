@@ -13,12 +13,19 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
     let bx = state.box_;
     let filter_element = RwSignal::new(0u8); // 0 = tous
     let filter_stars = RwSignal::new(0u8); // 0 = toutes
+    let filter_name = RwSignal::new(String::new()); // recherche par nom
     let screen = state.screen;
 
     view! {
         <section>
             <h2>"Box — monstres"</h2>
             <div class="filter-bar">
+                <label>"Recherche "
+                    <input type="search" placeholder="Nom du monstre…"
+                        on:input=move |ev| {
+                            filter_name.set(event_target_value(&ev));
+                        } />
+                </label>
                 <label>"Élément "
                     <select on:change=move |ev| {
                         let v = event_target_value(&ev);
@@ -50,6 +57,8 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
                 let Some(b) = bx.get() else { return view! { <p>"Aucun export chargé."</p> }.into_any() };
                 let fe = filter_element.get();
                 let fs = filter_stars.get();
+                let fn_ = filter_name.get();
+                let fn_lower = fn_.to_lowercase();
                 // Star filter compares against the STATIC `base_stars` from the
                 // bestiary entry — NOT the current `m.stars`, which may be higher
                 // after evolution / awakening / upgrade during gameplay.
@@ -59,7 +68,11 @@ pub fn BoxScreen(state: AppState) -> impl IntoView {
                     let base = data::bestiary_entry(m.master_id)
                         .map(|e| e.base_stars)
                         .unwrap_or(0);
-                    if (fe == 0 || u8::from(m.element) == fe) && (fs == 0 || base == fs) {
+                    let name = monster_name(m);
+                    if (fe == 0 || u8::from(m.element) == fe)
+                        && (fs == 0 || base == fs)
+                        && (fn_.is_empty() || name.to_lowercase().contains(&fn_lower))
+                    {
                         let entry = monster_counts.entry(m.master_id).or_insert((m.clone(), 0));
                         entry.1 += 1;
                     }

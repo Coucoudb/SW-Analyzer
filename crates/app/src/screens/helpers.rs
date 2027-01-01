@@ -29,11 +29,7 @@ impl InventoryTab {
 /// Style d'un bouton d'onglet : mis en évidence s'il est actif (même rendu
 /// que dans l'écran Runes : onglets « en onglets » avec bordure basse).
 pub fn tab_class(active: bool) -> &'static str {
-    if active {
-        "tab tab-active"
-    } else {
-        "tab"
-    }
+    if active { "tab tab-active" } else { "tab" }
 }
 
 /// Barre d'onglets Inventaire / Analyse, identique sur tous les écrans
@@ -121,7 +117,12 @@ pub fn stat_label(t: u8) -> &'static str {
 /// Format an effect as `+12 VIT` / `+8% ATQ`.
 pub fn effect_label(typ: u8, value: i32) -> String {
     let pct = StatType::from(typ).is_percent();
-    format!("+{} {}{}", value, stat_label(typ), if pct { "%" } else { "" })
+    format!(
+        "+{} {}{}",
+        value,
+        stat_label(typ),
+        if pct { "%" } else { "" }
+    )
 }
 
 /// Format a rune **substat** (`sec_eff` element = `[stat_id, valeur, est_gemmee, meule]`)
@@ -180,13 +181,7 @@ pub enum GemMarker {
 ///
 /// Sans meule ni indicateur, retourne un simple texte identique à
 /// [`effect_label`].
-pub fn sub_effect_view(
-    typ: u8,
-    value: i32,
-    innate: u8,
-    grind: u8,
-    marker: GemMarker,
-) -> AnyView {
+pub fn sub_effect_view(typ: u8, value: i32, innate: u8, grind: u8, marker: GemMarker) -> AnyView {
     let base = effect_label(typ, value);
     let _ = innate; // la présence de la gemme est portée par `marker`
     let marker_view = |m: GemMarker| -> AnyView {

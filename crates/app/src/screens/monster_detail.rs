@@ -206,8 +206,8 @@ pub fn MonsterDetailScreen(state: AppState, master_id: u32) -> impl IntoView {
                     {if let Some(ls) = &e.leader_skill {
                         view! {
                             <div class="card">
-                                <h3>"Bonus de chef"</h3>
-                                <p>"{ls.attribute.clone()} +" {ls.amount} "% (" {ls.area.clone()} ")"</p>
+                                <h3>"Bonus de Lead"</h3>
+                                <p>{format!("{} +{}% ({})", ls.attribute, ls.amount, ls.area)}</p>
                             </div>
                         }.into_any()
                     } else {
