@@ -10,7 +10,8 @@ use leptos::prelude::*;
 
 use crate::import::ImportScreen;
 use crate::screens::{
-    ArtifactsScreen, BoxScreen, OptimizerScreen, ProfilScreen, RelicsScreen, RunesScreen,
+    ArtifactsScreen, BoxScreen, MonsterDetailScreen, OptimizerScreen, ProfilScreen, RelicsScreen,
+    RunesScreen,
 };
 use crate::state::{AppState, Screen};
 
@@ -63,6 +64,9 @@ impl AppState {
             Screen::Import => view! { <ImportScreen state=state.clone() /> }.into_any(),
             Screen::Profil => view! { <ProfilScreen state=state.clone() /> }.into_any(),
             Screen::Box => view! { <BoxScreen state=state.clone() /> }.into_any(),
+            Screen::MonsterDetail { master_id } => {
+                view! { <MonsterDetailScreen state=state.clone() master_id /> }.into_any()
+            }
             Screen::Runes => view! { <RunesScreen state=state.clone() /> }.into_any(),
             Screen::Artefacts => view! { <ArtifactsScreen state=state.clone() /> }.into_any(),
             Screen::Reliques => view! { <RelicsScreen state=state.clone() /> }.into_any(),

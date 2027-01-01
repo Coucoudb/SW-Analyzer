@@ -14,6 +14,9 @@ pub enum Screen {
     Import,
     Profil,
     Box,
+    /// Page détaillée d'un monstre de la box (atteinte en cliquant sur une
+    /// carte de la box). Paramétrée par le `master_id` du monstre.
+    MonsterDetail { master_id: u32 },
     Runes,
     Artefacts,
     Reliques,
@@ -26,6 +29,7 @@ impl Screen {
             Screen::Import => "Importer",
             Screen::Profil => "Profil",
             Screen::Box => "Box",
+            Screen::MonsterDetail { .. } => "Détail monstre",
             Screen::Runes => "Runes",
             Screen::Artefacts => "Artefacts",
             Screen::Reliques => "Reliques",
@@ -34,6 +38,8 @@ impl Screen {
     }
 
     pub fn all() -> &'static [Screen] {
+        // `MonsterDetail` n'est pas un écran de navigation directe : on l'atteint
+        // en cliquant sur une carte de la box.
         &[
             Screen::Profil,
             Screen::Box,
